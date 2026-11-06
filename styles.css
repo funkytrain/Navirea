@@ -3235,8 +3235,12 @@ body.dark-mode .backup-info small {
     box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
     min-width: 220px;
     z-index: 50;
-    overflow: hidden;
-    touch-action: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+    max-height: 70vh; /* ajustado por JS al espacio real bajo el botón */
 }
 
 body.dark-mode .more-options-dropdown {

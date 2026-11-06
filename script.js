@@ -4305,6 +4305,12 @@ function toggleMoreOptions() {
     const menu = document.getElementById('more-options-menu');
     if (menu) {
         menu.classList.toggle('hidden');
+        if (!menu.classList.contains('hidden')) {
+            // Limitar la altura al espacio visible para poder hacer scroll dentro
+            const top = menu.getBoundingClientRect().top;
+            menu.style.maxHeight = Math.max(160, window.innerHeight - top - 12) + 'px';
+            menu.scrollTop = 0;
+        }
     }
 }
 
@@ -4318,17 +4324,8 @@ document.addEventListener('click', function(e) {
     }
 });
 
-// Bloquear touchmove y wheel sobre el desplegable de tres puntos para que
-// el scroll de la página no se active al deslizar el dedo sobre él
-;['touchmove', 'wheel'].forEach(type => {
-    document.addEventListener(type, function(e) {
-        const menu = document.getElementById('more-options-menu');
-        if (menu && !menu.classList.contains('hidden') && e.target.closest('#more-options-menu')) {
-            e.preventDefault();
-            e.stopPropagation();
-        }
-    }, { passive: false, capture: true });
-});
+// El menú de tres puntos tiene su propio scroll (overflow-y + overscroll-behavior:
+// contain en CSS), así que ya no hace falta bloquear touchmove/wheel.
 
 function toggleShareSubmenu() {
     const submenu = document.getElementById('share-submenu');
@@ -4514,6 +4511,9 @@ async function initializeApp() {
 
         // 7. Avisos de Estado de la red de Adif (opcional, mismo proxy)
         window.NetworkAlerts?.start();
+
+        // 8. Recorrido guiado: solo se ofrece a usuarios nuevos, tras el splash
+        setTimeout(() => window.NavireaTour?.maybeAutoStart(), 1800);
 
         console.log('✅ Aplicación inicializada correctamente');
     } catch (error) {

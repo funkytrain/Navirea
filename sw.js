@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plantillatren-v8.24';
+const CACHE_NAME = 'plantillatren-v8.25';
 const urlsToCache = [
     '/',
     '/index.html',
@@ -45,7 +45,10 @@ const urlsToCache = [
     '/css/components/realtime.css',
     // ---- avisos de Adif ----
     '/src/features/network-alerts.js',
-    '/css/components/network-alerts.css'
+    '/css/components/network-alerts.css',
+    // ---- recorrido guiado ----
+    '/src/features/onboarding-tour.js',
+    '/css/components/tour.css'
 ];
 
 // Instalación del Service Worker
