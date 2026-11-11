@@ -48,6 +48,8 @@ const SeatLayoutEditor = {
             this.recalculateNextSeatNumber();
         }
 
+        this.resetHistory();
+
         // Crear contenedor principal
         const container = document.createElement('div');
         container.className = 'seat-layout-editor';
@@ -95,6 +97,9 @@ const SeatLayoutEditor = {
                 onGenerate: (layout) => this.setLayout(layout)
             }));
         }
+
+        // Pegar patrón de texto
+        panel.appendChild(this.createPastePanel());
 
         // Herramientas para pintar celdas
         panel.appendChild(this.createToolbar());
@@ -158,6 +163,16 @@ const SeatLayoutEditor = {
         autoNumberLabel.appendChild(document.createTextNode(' Numeración automática'));
         container.appendChild(autoNumberLabel);
 
+        // Deshacer / rehacer
+        const history = document.createElement('div');
+        history.className = 'history-buttons';
+        history.innerHTML = `
+            <button type="button" class="paint-tool history-undo" title="Deshacer" disabled>↶ <small>Deshacer</small></button>
+            <button type="button" class="paint-tool history-redo" title="Rehacer" disabled>↷ <small>Rehacer</small></button>`;
+        history.querySelector('.history-undo').addEventListener('click', () => this.undo());
+        history.querySelector('.history-redo').addEventListener('click', () => this.redo());
+        container.appendChild(history);
+
         return container;
     },
 
@@ -172,6 +187,7 @@ const SeatLayoutEditor = {
 
         this.renderSections(container);
         this.attachPaintListeners(container);
+        this.attachDragListeners(container);
 
         return container;
     },
@@ -289,7 +305,9 @@ const SeatLayoutEditor = {
             this.finishPaint();
         };
         list.addEventListener('pointercancel', end);
+        if (this._paintCleanup) this._paintCleanup();
         document.addEventListener('pointerup', end);
+        this._paintCleanup = () => document.removeEventListener('pointerup', end);
 
         // Toque en pantallas táctiles (y clic normal)
         list.addEventListener('click', (e) => {
@@ -357,6 +375,7 @@ const SeatLayoutEditor = {
         const container = document.createElement('div');
         container.className = 'section-item';
         container.dataset.sectionIndex = index;
+        if (section.type !== 'seats') container.dataset.kind = 'block';
 
         if (section.type === 'seats') {
             // Sección de asientos
@@ -370,6 +389,18 @@ const SeatLayoutEditor = {
         } else if (section.type === 'pmr-bathroom') {
             // Baño PMR
             container.appendChild(this.createPMRBathroomSection(section, index));
+        } else {
+            // Sección desconocida (p. ej. 'special'): se muestra para que se pueda mover o borrar
+            const box = document.createElement('div');
+            box.className = 'space-section-editor';
+            box.innerHTML = `
+                <div class="section-header">
+                    <span class="drag-handle" title="Arrastra para reordenar">⠿</span>
+                    <span class="section-title">Sección «${section.type}» (no editable aquí)</span>
+                    <button class="section-delete-btn">🗑️</button>
+                </div>`;
+            box.querySelector('.section-delete-btn').addEventListener('click', () => this.deleteSection(index));
+            container.appendChild(box);
         }
 
         return container;
@@ -409,11 +440,11 @@ const SeatLayoutEditor = {
                     onDelete: (rIdx) => {
                         this.deleteRow(sectionIndex, rIdx);
                     },
-                    onMoveUp: (rIdx) => {
-                        this.moveRow(sectionIndex, rIdx, -1);
+                    onMirror: (rIdx) => {
+                        this.mirrorRow(sectionIndex, rIdx);
                     },
-                    onMoveDown: (rIdx) => {
-                        this.moveRow(sectionIndex, rIdx, 1);
+                    onDuplicate: (rIdx) => {
+                        this.duplicateRow(sectionIndex, rIdx);
                     }
                 }
             );
@@ -443,6 +474,7 @@ const SeatLayoutEditor = {
         container.className = 'space-section-editor';
         container.innerHTML = `
             <div class="section-header">
+                <span class="drag-handle" title="Arrastra para reordenar">⠿</span>
                 <span class="section-title">Espacio</span>
                 <button class="section-delete-btn" data-section="${sectionIndex}">🗑️</button>
             </div>
@@ -476,6 +508,7 @@ const SeatLayoutEditor = {
         container.className = 'door-section-editor';
         container.innerHTML = `
             <div class="section-header">
+                <span class="drag-handle" title="Arrastra para reordenar">⠿</span>
                 <span class="section-title">Puerta</span>
                 <button class="section-delete-btn" data-section="${sectionIndex}">🗑️</button>
             </div>
@@ -509,6 +542,7 @@ const SeatLayoutEditor = {
         container.className = 'pmr-bathroom-section-editor';
         container.innerHTML = `
             <div class="section-header">
+                <span class="drag-handle" title="Arrastra para reordenar">⠿</span>
                 <span class="section-title">Baño PMR</span>
                 <button class="section-delete-btn" data-section="${sectionIndex}">🗑️</button>
             </div>
@@ -850,6 +884,304 @@ const SeatLayoutEditor = {
         this.refreshPreview();
     },
 
+    // ========================================================================
+    // ACCIONES RÁPIDAS DE FILA
+    // ========================================================================
+
+    mirrorRow(sectionIndex, rowIndex) {
+        const row = this.state.layout[sectionIndex]?.positions?.[rowIndex];
+        if (!row) return;
+        row.reverse();
+        if (this.state.autoNumber) this.renumberSeats(); else this.refresh();
+    },
+
+    duplicateRow(sectionIndex, rowIndex) {
+        const section = this.state.layout[sectionIndex];
+        const row = section?.positions?.[rowIndex];
+        if (!row) return;
+        const copy = JSON.parse(JSON.stringify(row));
+        if (!this.state.autoNumber) {
+            this.recalculateNextSeatNumber();
+            for (let i = 0; i < copy.length; i++) {
+                if (typeof copy[i] === 'number') copy[i] = this.state.nextSeatNumber++;
+            }
+        }
+        section.positions.splice(rowIndex + 1, 0, copy);
+        if (this.state.autoNumber) this.renumberSeats(); else this.refresh();
+    },
+
+    // ========================================================================
+    // ARRASTRAR Y SOLTAR (filas y bloques: espacio / puerta / baño PMR)
+    // ========================================================================
+
+    ITEM_SELECTOR: '.seat-row-editor, .section-item[data-kind="block"]',
+
+    /** Lista plana: cada fila de asientos y cada bloque no-asientos es un elemento */
+    flattenLayout(layout) {
+        const items = [];
+        layout.forEach(section => {
+            if (section.type === 'seats' && Array.isArray(section.positions)) {
+                section.positions.forEach(row => items.push({ kind: 'row', row }));
+            } else {
+                items.push({ kind: 'block', section });
+            }
+        });
+        return items;
+    },
+
+    /** Reconstruye el layout agrupando filas consecutivas en una sección de asientos */
+    rebuildLayout(items) {
+        const out = [];
+        let current = null;
+        items.forEach(item => {
+            if (item.kind === 'row') {
+                if (!current) {
+                    current = { type: 'seats', positions: [] };
+                    out.push(current);
+                }
+                current.positions.push(item.row);
+            } else {
+                current = null;
+                out.push(item.section);
+            }
+        });
+        return out;
+    },
+
+    attachDragListeners(list) {
+        const drag = { active: false, idx: -1, timer: null, pointerId: null, startX: 0, startY: 0, lastY: 0, raf: null };
+        this.dragState = drag;
+
+        const itemEls = () => Array.from(list.querySelectorAll(this.ITEM_SELECTOR));
+
+        const markActive = () => {
+            itemEls().forEach((el, i) => el.classList.toggle('drag-active', drag.active && i === drag.idx));
+        };
+
+        const begin = () => {
+            drag.active = true;
+            this.state.historyPaused = true;
+            list.classList.add('dragging-mode');
+            if (navigator.vibrate) { try { navigator.vibrate(15); } catch (e) { /* noop */ } }
+            markActive();
+            loop();
+        };
+
+        const finish = () => {
+            clearTimeout(drag.timer);
+            drag.timer = null;
+            if (drag.raf) { cancelAnimationFrame(drag.raf); drag.raf = null; }
+            if (!drag.active) return;
+            drag.active = false;
+            list.classList.remove('dragging-mode');
+            itemEls().forEach(el => el.classList.remove('drag-active'));
+            this.state.historyPaused = false;
+            this.recordHistory();
+        };
+
+        const scrollParent = () => {
+            let el = list.parentElement;
+            while (el && el !== document.body) {
+                const oy = getComputedStyle(el).overflowY;
+                if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 1) return el;
+                el = el.parentElement;
+            }
+            return document.scrollingElement;
+        };
+
+        // Reordena según la posición del puntero
+        const reorder = (clientX, clientY) => {
+            const el = document.elementFromPoint(clientX, clientY);
+            const target = el && el.closest ? el.closest(this.ITEM_SELECTOR) : null;
+            if (!target || !list.contains(target)) return;
+            const els = itemEls();
+            const targetIdx = els.indexOf(target);
+            if (targetIdx < 0 || targetIdx === drag.idx) return;
+
+            const r = target.getBoundingClientRect();
+            const mid = r.top + r.height / 2;
+            if (targetIdx > drag.idx && clientY < mid) return;
+            if (targetIdx < drag.idx && clientY > mid) return;
+
+            const items = this.flattenLayout(this.state.layout);
+            if (drag.idx >= items.length || targetIdx >= items.length) return;
+            const [moved] = items.splice(drag.idx, 1);
+            items.splice(targetIdx, 0, moved);
+            this.state.layout = this.rebuildLayout(items);
+            drag.idx = targetIdx;
+
+            // La numeración se actualiza en directo
+            if (this.state.autoNumber) this.renumberSeats(); else this.refresh();
+            markActive();
+        };
+
+        // Bucle: autoscroll cerca de los bordes + reordenar mientras se desplaza
+        let lastX = 0;
+        const loop = () => {
+            if (!drag.active) return;
+            const sp = scrollParent();
+            if (sp) {
+                const rect = sp === document.scrollingElement
+                    ? { top: 0, bottom: window.innerHeight }
+                    : sp.getBoundingClientRect();
+                const top = Math.max(rect.top, 0);
+                const bottom = Math.min(rect.bottom, window.innerHeight);
+                const zone = 70;
+                let dy = 0;
+                if (drag.lastY < top + zone) dy = -Math.ceil((top + zone - drag.lastY) / 6);
+                else if (drag.lastY > bottom - zone) dy = Math.ceil((drag.lastY - (bottom - zone)) / 6);
+                if (dy) {
+                    sp.scrollTop += dy;
+                    reorder(lastX, drag.lastY);
+                }
+            }
+            drag.raf = requestAnimationFrame(loop);
+        };
+
+        const startFrom = (e, immediate) => {
+            if (drag.active || drag.timer) return;
+            const item = e.target.closest(this.ITEM_SELECTOR);
+            if (!item) return;
+            drag.idx = itemEls().indexOf(item);
+            drag.pointerId = e.pointerId;
+            drag.startX = lastX = e.clientX;
+            drag.startY = drag.lastY = e.clientY;
+            if (immediate) {
+                begin();
+            } else {
+                // Pulsación larga en pantallas táctiles
+                drag.timer = setTimeout(() => { drag.timer = null; begin(); }, 350);
+            }
+        };
+
+        list.addEventListener('pointerdown', (e) => {
+            if (this.state.tool) return;
+            if (e.pointerType === 'mouse' && e.button !== 0) return;
+            if (e.target.closest('button, input, select, textarea, label')) return;
+
+            if (e.target.closest('.drag-handle')) {
+                e.preventDefault();
+                startFrom(e, true);
+                return;
+            }
+            // Fila: cabecera; bloques: cabecera. Con ratón solo desde el asa.
+            const header = e.target.closest('.seat-row-header, .section-item[data-kind="block"] .section-header');
+            if (header && e.pointerType !== 'mouse') startFrom(e, false);
+        });
+
+        const onDocMove = (e) => {
+            if (drag.timer) {
+                // Si se mueve antes de tiempo, es un scroll: cancelar la pulsación larga
+                if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) > 8) {
+                    clearTimeout(drag.timer);
+                    drag.timer = null;
+                }
+                return;
+            }
+            if (!drag.active) return;
+            lastX = e.clientX;
+            drag.lastY = e.clientY;
+            reorder(e.clientX, e.clientY);
+        };
+
+        const end = () => finish();
+        if (this._dragCleanup) this._dragCleanup();
+        document.addEventListener('pointermove', onDocMove);
+        document.addEventListener('pointerup', end);
+        document.addEventListener('pointercancel', end);
+        this._dragCleanup = () => {
+            finish();
+            document.removeEventListener('pointermove', onDocMove);
+            document.removeEventListener('pointerup', end);
+            document.removeEventListener('pointercancel', end);
+        };
+
+        // Evita que el navegador haga scroll / menú contextual mientras se arrastra
+        list.addEventListener('touchmove', (e) => {
+            if (drag.active) e.preventDefault();
+        }, { passive: false });
+        list.addEventListener('contextmenu', (e) => {
+            if (e.target.closest('.seat-row-header, .section-header, .drag-handle')) e.preventDefault();
+        });
+    },
+
+    // ========================================================================
+    // HISTORIAL (deshacer / rehacer)
+    // ========================================================================
+
+    resetHistory() {
+        this.state.history = [JSON.stringify(this.state.layout)];
+        this.state.historyPos = 0;
+        this.state.historyPaused = false;
+    },
+
+    recordHistory() {
+        if (this.state.historyPaused) return;
+        const snap = JSON.stringify(this.state.layout);
+        const h = this.state.history;
+        if (!h || h[this.state.historyPos] === snap) return;
+        h.length = this.state.historyPos + 1;
+        h.push(snap);
+        if (h.length > 100) h.shift();
+        this.state.historyPos = h.length - 1;
+        this.updateHistoryButtons();
+    },
+
+    undo() { this.stepHistory(-1); },
+    redo() { this.stepHistory(1); },
+
+    stepHistory(dir) {
+        const pos = this.state.historyPos + dir;
+        if (!this.state.history || pos < 0 || pos >= this.state.history.length) return;
+        this.state.historyPos = pos;
+        this.state.historyPaused = true;
+        this.state.layout = JSON.parse(this.state.history[pos]);
+        this.recalculateNextSeatNumber();
+        this.refresh();
+        this.state.historyPaused = false;
+        this.updateHistoryButtons();
+    },
+
+    updateHistoryButtons() {
+        const undo = document.querySelector('.history-undo');
+        const redo = document.querySelector('.history-redo');
+        if (undo) undo.disabled = !(this.state.historyPos > 0);
+        if (redo) redo.disabled = !(this.state.history && this.state.historyPos < this.state.history.length - 1);
+    },
+
+    // ========================================================================
+    // PEGAR UN PATRÓN DE TEXTO
+    // ========================================================================
+
+    createPastePanel() {
+        const details = document.createElement('details');
+        details.className = 'coach-generator paste-pattern';
+        details.innerHTML = `
+            <summary>📋 Pegar patrón de texto</summary>
+            <div class="paste-pattern-body">
+                <textarea class="form-input paste-text" rows="5" placeholder="1 2 _ 3 4&#10;5 6 _ 7 8&#10;puerta&#10;WC _ _ EQ"></textarea>
+                <small>Una fila por línea (o separadas por «/»). Números = asientos, «_» = pasillo, y WC, EQ, MESA, PMR, MIN. Las líneas «puerta» y «espacio» añaden esos bloques. Se añade al final del coche.</small>
+                <button type="button" class="editor-action-btn editor-action-btn-primary paste-apply">Añadir al coche</button>
+            </div>`;
+        details.querySelector('.paste-apply').addEventListener('click', () => {
+            const text = details.querySelector('.paste-text').value;
+            this.appendFromText(text);
+        });
+        return details;
+    },
+
+    appendFromText(text) {
+        if (!window.CoachGenerator) return;
+        this.recalculateNextSeatNumber();
+        const sections = window.CoachGenerator.parseText(text, () => this.state.nextSeatNumber++);
+        if (!sections.length) {
+            alert('No se ha reconocido ninguna fila en el texto.');
+            return;
+        }
+        sections.forEach(sec => this.state.layout.push(sec));
+        if (this.state.autoNumber) this.renumberSeats(); else this.refresh();
+    },
+
     /**
      * Refresca el editor completo
      */
@@ -873,6 +1205,8 @@ const SeatLayoutEditor = {
      * Refresca solo la vista previa
      */
     refreshPreview() {
+        this.recordHistory();
+
         const preview = document.getElementById('layout-preview-container');
         if (preview) {
             window.LayoutPreview.updatePreview(

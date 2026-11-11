@@ -724,9 +724,10 @@ body.dark-mode .seat-empty {
 @media (max-width: 1024px) {
     .preview-fab {
         display: block;
-        position: fixed;
-        right: 14px;
-        bottom: 14px;
+        position: sticky;
+        bottom: 12px;
+        grid-column: 1 / -1;
+        justify-self: end;
         z-index: 1002;
         padding: 12px 18px;
         border: none;
@@ -756,4 +757,142 @@ body.dark-mode .seat-empty {
         box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.25);
         padding-bottom: 70px;
     }
+}
+
+/* ===== ARRASTRAR Y SOLTAR ===== */
+
+.drag-handle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 32px;
+    height: 32px;
+    margin-right: 6px;
+    border-radius: 6px;
+    font-size: 1.3rem;
+    line-height: 1;
+    color: var(--color-text-secondary, #6b7280);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.drag-handle:hover {
+    background: rgba(79, 70, 229, 0.1);
+    color: var(--color-primary, #4f46e5);
+}
+
+.seat-row-header,
+.section-item[data-kind="block"] .section-header {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.sections-list.dragging-mode,
+.sections-list.dragging-mode * {
+    cursor: grabbing !important;
+    user-select: none;
+}
+
+.sections-list .drag-active {
+    outline: 2px dashed var(--color-primary, #4f46e5);
+    outline-offset: 2px;
+    background: rgba(99, 102, 241, 0.12);
+    box-shadow: 0 6px 18px rgba(79, 70, 229, 0.3);
+    border-radius: 8px;
+}
+
+.section-header .drag-handle + .section-title {
+    flex: 1;
+}
+
+/* Deshacer / rehacer */
+.history-buttons {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+.history-buttons .paint-tool {
+    flex-direction: row;
+    gap: 6px;
+    font-size: 1rem;
+}
+
+.history-buttons .paint-tool:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.paste-pattern-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.paste-pattern-body textarea {
+    font-family: monospace;
+}
+
+.coach-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+}
+
+.coach-tab {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    border: 2px solid var(--color-border, #ddd);
+    border-radius: 999px;
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.coach-tab.active {
+    border-color: var(--color-primary, #4f46e5);
+    background: var(--color-primary, #4f46e5);
+    color: #fff;
+}
+
+.coach-tab-add {
+    border-style: dashed;
+}
+
+.coach-rename {
+    margin-bottom: 10px;
+}
+
+.base-model-group select {
+    width: 100%;
+}
+
+/* Selector de coche del paso 3: pestañas en lugar del desplegable (solo dentro del asistente) */
+.wizard-layouts-editor .coach-selector {
+    display: block !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: none !important;
+    margin-bottom: 8px !important;
+}
+
+.wizard-layouts-editor .coach-selector #coach-selector {
+    display: none !important;
+}
+
+.wizard-layouts-editor .coach-selector .coach-rename {
+    max-width: none !important;
+    width: 100%;
+}
+
+.coach-quick-actions .qa-source:empty {
+    display: none;
 }

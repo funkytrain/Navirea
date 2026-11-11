@@ -43,6 +43,13 @@ const SeatRowEditor = {
         const header = document.createElement('div');
         header.className = 'seat-row-header';
 
+        // Asa para arrastrar (el arrastre lo gestiona SeatLayoutEditor)
+        const handle = document.createElement('span');
+        handle.className = 'drag-handle';
+        handle.textContent = '⠿';
+        handle.title = 'Arrastra para reordenar';
+        header.appendChild(handle);
+
         // Título
         const title = document.createElement('span');
         title.className = 'seat-row-title';
@@ -53,25 +60,25 @@ const SeatRowEditor = {
         const controls = document.createElement('div');
         controls.className = 'seat-row-controls';
 
-        // Botón subir
-        const upBtn = document.createElement('button');
-        upBtn.className = 'seat-row-control-btn';
-        upBtn.innerHTML = '↑';
-        upBtn.title = 'Mover arriba';
-        upBtn.addEventListener('click', () => {
-            if (callbacks.onMoveUp) callbacks.onMoveUp(rowIndex);
+        // Invertir fila (espejo)
+        const mirrorBtn = document.createElement('button');
+        mirrorBtn.className = 'seat-row-control-btn';
+        mirrorBtn.innerHTML = '↔';
+        mirrorBtn.title = 'Invertir fila (espejo)';
+        mirrorBtn.addEventListener('click', () => {
+            if (callbacks.onMirror) callbacks.onMirror(rowIndex);
         });
-        controls.appendChild(upBtn);
+        controls.appendChild(mirrorBtn);
 
-        // Botón bajar
-        const downBtn = document.createElement('button');
-        downBtn.className = 'seat-row-control-btn';
-        downBtn.innerHTML = '↓';
-        downBtn.title = 'Mover abajo';
-        downBtn.addEventListener('click', () => {
-            if (callbacks.onMoveDown) callbacks.onMoveDown(rowIndex);
+        // Duplicar fila
+        const dupBtn = document.createElement('button');
+        dupBtn.className = 'seat-row-control-btn';
+        dupBtn.innerHTML = '⧉';
+        dupBtn.title = 'Duplicar fila';
+        dupBtn.addEventListener('click', () => {
+            if (callbacks.onDuplicate) callbacks.onDuplicate(rowIndex);
         });
-        controls.appendChild(downBtn);
+        controls.appendChild(dupBtn);
 
         // Botón eliminar
         const deleteBtn = document.createElement('button');

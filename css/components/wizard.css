@@ -1307,3 +1307,115 @@ body.dark-mode .adif-badge {
 body.dark-mode .screen-badge {
     background: #059669;
 }
+
+/* ===== Pasos en pantallas muy estrechas: que quepan todos sin cortarse ===== */
+@media (max-width: 480px) {
+    .wizard-progress {
+        padding: 16px 8px 12px;
+    }
+
+    .wizard-step-indicator {
+        min-width: 0;
+        flex: 0 1 64px;
+    }
+
+    .step-label {
+        font-size: 10px;
+        max-width: 62px;
+    }
+
+    .step-separator {
+        min-width: 6px;
+        margin-left: 2px;
+        margin-right: 2px;
+    }
+
+    .wizard-header {
+        padding: 14px 16px;
+        gap: 8px;
+    }
+
+    .wizard-title {
+        font-size: 18px;
+    }
+}
+
+.wizard-help-btn {
+    background: rgba(255, 255, 255, 0.2);
+    border: none;
+    color: white;
+    font-size: 20px;
+    font-weight: 700;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    cursor: pointer;
+    margin-left: auto;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+
+.wizard-help-btn:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+/* Cabecera, pasos y pie nunca se comprimen: solo el contenido hace scroll */
+.wizard-header,
+.wizard-progress,
+.wizard-footer {
+    flex-shrink: 0;
+}
+
+.wizard-progress {
+    overflow-y: hidden;
+}
+
+.wizard-title {
+    min-width: 0;
+}
+
+/* Móvil: el asistente ocupa exactamente la pantalla visible y la cabecera no se desplaza */
+@media (max-width: 640px) {
+    .wizard-overlay {
+        overflow: hidden;
+        overflow: clip;
+        height: 100vh;
+        height: 100dvh;
+    }
+
+    .wizard-container {
+        height: 100vh;
+        height: 100dvh;
+        max-height: 100vh;
+        max-height: 100dvh;
+        overflow: hidden;
+        overflow: clip;
+    }
+}
+
+@media (max-width: 640px) {
+    .wizard-content {
+        min-height: 0;
+    }
+}
+
+/* Móvil: botones de navegación compactos en una sola fila */
+@media (max-width: 640px) {
+    .wizard-footer {
+        padding: 8px 12px;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+
+    .wizard-footer > div {
+        display: none; /* espaciador */
+    }
+
+    .wizard-footer .wizard-btn {
+        flex: 1 1 0;
+        min-width: 0;
+        padding: 8px 6px;
+        font-size: 14px;
+        white-space: nowrap;
+    }
+}

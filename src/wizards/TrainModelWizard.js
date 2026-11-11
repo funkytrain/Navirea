@@ -21,10 +21,15 @@ const TrainModelWizard = {
             title: options.editModel ? 'Editar Modelo de Tren' : 'Crear Nuevo Modelo de Tren',
             steps: this.createSteps(options.editModel),
             onComplete: (data) => {
+                this.clearDraft();
                 this.handleComplete(data, options);
                 overlay.remove();
             },
             onCancel: () => {
+                this.clearDraft();
+                if (window.NavireaWizardTour && window.NavireaWizardTour.isActive()) {
+                    window.NavireaWizardTour.stop();
+                }
                 if (options.onCancel) options.onCancel();
                 overlay.remove();
             }
@@ -40,6 +45,23 @@ const TrainModelWizard = {
         // Prevenir scroll del body
         document.body.style.overflow = 'hidden';
 
+        // La cabecera nunca debe quedar desplazada (foco en inputs, teclado, etc.)
+        [overlay, wizard].forEach(el => el.addEventListener('scroll', () => {
+            if (el.scrollTop !== 0) el.scrollTop = 0;
+        }));
+
+        // Ayuda, borrador automático y guía de primera vez
+        const wiz = wizard.__wizard;
+        this.addHelpButton(wizard, wiz);
+        if (!options.editModel && wiz) {
+            const restored = this.setupDraft(wiz, overlay);
+            if (!restored && window.NavireaWizardTour) {
+                setTimeout(() => {
+                    if (document.body.contains(overlay)) window.NavireaWizardTour.maybeAutoStart(wiz);
+                }, 400);
+            }
+        }
+
         // Restaurar scroll al cerrar
         const observer = new MutationObserver((mutations) => {
             mutations.forEach((mutation) => {
@@ -52,6 +74,82 @@ const TrainModelWizard = {
             });
         });
         observer.observe(document.body, { childList: true });
+    },
+
+    // ========================================================================
+    // AYUDA Y BORRADOR
+    // ========================================================================
+
+    DRAFT_KEY: 'navireaTrainWizardDraft',
+
+    addHelpButton(wizardEl, wiz) {
+        const header = wizardEl.querySelector('.wizard-header');
+        const closeBtn = header && header.querySelector('.wizard-close-btn');
+        if (!header || !closeBtn) return;
+        const help = document.createElement('button');
+        help.type = 'button';
+        help.className = 'wizard-help-btn';
+        help.textContent = '?';
+        help.title = 'Guía del asistente';
+        help.setAttribute('aria-label', 'Guía del asistente');
+        help.addEventListener('click', () => {
+            if (window.NavireaWizardTour) window.NavireaWizardTour.start(wiz);
+        });
+        header.insertBefore(help, closeBtn);
+    },
+
+    loadDraft() {
+        try {
+            const raw = localStorage.getItem(this.DRAFT_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    },
+
+    saveDraft(wiz) {
+        if (window.NavireaWizardTour && window.NavireaWizardTour.isActive()) return;
+        const d = wiz.data || {};
+        if (!d.modelName && !(d.coaches && d.coaches.length)) return;
+        try {
+            localStorage.setItem(this.DRAFT_KEY, JSON.stringify({
+                data: d,
+                step: wiz.currentStepIndex,
+                savedAt: Date.now()
+            }));
+        } catch (e) { /* sin almacenamiento */ }
+    },
+
+    clearDraft() {
+        try { localStorage.removeItem(this.DRAFT_KEY); } catch (e) { /* noop */ }
+    },
+
+    /**
+     * Ofrece recuperar un borrador y guarda el progreso periódicamente
+     * @returns {boolean} true si se restauró un borrador
+     */
+    setupDraft(wiz, overlay) {
+        let restored = false;
+        const draft = this.loadDraft();
+        if (draft && draft.data) {
+            const name = draft.data.modelName ? ` («${draft.data.modelName}»)` : '';
+            if (confirm(`Tienes un modelo sin terminar${name}. ¿Quieres continuarlo?`)) {
+                Object.assign(wiz.data, draft.data);
+                const last = wiz.config.steps.length - 1;
+                window.WizardCore.renderStep(wiz, Math.max(0, Math.min(draft.step || 0, last)));
+                restored = true;
+            } else {
+                this.clearDraft();
+            }
+        }
+
+        const timer = setInterval(() => {
+            if (!document.body.contains(overlay)) {
+                clearInterval(timer);
+                return;
+            }
+            this.saveDraft(wiz);
+        }, 3000);
+
+        return restored;
     },
 
     /**
@@ -174,6 +272,9 @@ const TrainModelWizard = {
                     // Seleccionar este
                     templateCard.classList.add('selected');
                     data.selectedTemplate = template.id;
+                    data.baseModelId = null;
+                    const baseSel = container.querySelector('#base-model-select');
+                    if (baseSel) baseSel.value = '';
 
                     // Autocompletar nombre si está vacío
                     const nameInput = container.querySelector('#model-name');
@@ -184,6 +285,43 @@ const TrainModelWizard = {
                 });
 
                 templateGrid.appendChild(templateCard);
+            });
+        }
+
+        // Partir de un tren que ya existe
+        const existingModels = Object.values(window.trainModels || {}).filter(m => m && m.coaches && m.coaches.length);
+        if (!editModel && existingModels.length) {
+            const baseGroup = document.createElement('div');
+            baseGroup.className = 'form-group base-model-group';
+            baseGroup.innerHTML = `
+                <label for="base-model-select" class="form-label">
+                    <span class="tooltip-wrapper">
+                        O partir de un tren existente
+                        <span class="tooltip-icon" title="Copia los coches de un modelo ya existente para modificar solo las diferencias">?</span>
+                    </span>
+                </label>
+                <select id="base-model-select" class="form-input">
+                    <option value="">— Ninguno —</option>
+                    ${existingModels.map(m => `<option value="${m.id}">${m.name || m.id}</option>`).join('')}
+                </select>
+                <small class="form-help">Se copiarán sus coches y podrás ajustarlos después</small>
+            `;
+            container.appendChild(baseGroup);
+
+            const baseSel = baseGroup.querySelector('#base-model-select');
+            baseSel.value = data.baseModelId || '';
+            baseSel.addEventListener('change', () => {
+                data.baseModelId = baseSel.value || null;
+                if (data.baseModelId) {
+                    data.selectedTemplate = null;
+                    container.querySelectorAll('.template-card').forEach(c => c.classList.remove('selected'));
+                    const nameInput = container.querySelector('#model-name');
+                    const base = window.trainModels[data.baseModelId];
+                    if (nameInput && !nameInput.value.trim() && base) {
+                        nameInput.value = `${base.name || base.id} (copia)`;
+                        data.modelName = nameInput.value;
+                    }
+                }
             });
         }
 
@@ -265,6 +403,33 @@ const TrainModelWizard = {
         }
         data.custom = true;
         data.createdAt = data.createdAt || new Date().toISOString();
+
+        // Copiar coches de un tren existente si se eligió como base
+        if (!editModel && data.baseModelId && !data.coaches) {
+            const base = (window.trainModels || {})[data.baseModelId];
+            if (base && base.coaches) {
+                let flattened = false;
+                data.coaches = base.coaches.map(c => {
+                    const copy = JSON.parse(JSON.stringify(c));
+                    // Los modelos con variantes (464, 470) se copian con su primera variante
+                    if (!copy.layout && copy.variants) {
+                        const first = Object.values(copy.variants)[0];
+                        copy.layout = (first && first.layout) || [];
+                        flattened = true;
+                    }
+                    delete copy.variants;
+                    return copy;
+                });
+                if (flattened && window.CoachGenerator) {
+                    let n = 1;
+                    data.coaches.forEach(c => {
+                        const r = window.CoachGenerator.renumberLayout(c.layout, n);
+                        c.layout = r.layout;
+                        n = r.next;
+                    });
+                }
+            }
+        }
 
         // Aplicar template si fue seleccionado y no estamos editando
         if (!editModel && data.selectedTemplate && window.TrainTemplates && !data.coaches) {
@@ -453,8 +618,9 @@ const TrainModelWizard = {
         const coachSelector = document.createElement('div');
         coachSelector.className = 'coach-selector';
         coachSelector.innerHTML = `
-            <label class="form-label">Editando:</label>
-            <select id="coach-selector" class="form-input">
+            <div class="coach-tabs" role="tablist" aria-label="Coches"></div>
+            <input type="text" class="form-input coach-rename" placeholder="Nombre del coche" aria-label="Nombre del coche" />
+            <select id="coach-selector" class="form-input" hidden>
                 ${data.coaches.map((coach, index) => `
                     <option value="${index}">${coach.name}</option>
                 `).join('')}
@@ -543,6 +709,7 @@ const TrainModelWizard = {
             sourceSelect.innerHTML = data.coaches
                 .map((c, i) => i === currentCoachIndex ? '' : `<option value="${i}">${c.name}</option>`)
                 .join('');
+            sourceSelect.style.display = data.coaches.length < 2 ? 'none' : '';
             toolbar.querySelector('.qa-copy-from').disabled = data.coaches.length < 2;
             toolbar.querySelector('.qa-copy-next').disabled = currentCoachIndex >= data.coaches.length - 1;
         };
@@ -590,8 +757,66 @@ const TrainModelWizard = {
 
         fillSources();
 
-        // Escuchar cambios en el selector
+        // Pestañas de coches + renombrar + añadir coche
         const selector = coachSelector.querySelector('#coach-selector');
+        const tabsEl = coachSelector.querySelector('.coach-tabs');
+        const renameInput = coachSelector.querySelector('.coach-rename');
+
+        const syncSelectorOptions = () => {
+            selector.innerHTML = data.coaches
+                .map((c, i) => `<option value="${i}">${c.name}</option>`).join('');
+            selector.value = String(currentCoachIndex);
+        };
+
+        const renderTabs = () => {
+            tabsEl.innerHTML = '';
+            data.coaches.forEach((coach, i) => {
+                const tab = document.createElement('button');
+                tab.type = 'button';
+                tab.className = 'coach-tab' + (i === currentCoachIndex ? ' active' : '');
+                tab.setAttribute('role', 'tab');
+                tab.textContent = coach.name;
+                tab.addEventListener('click', () => {
+                    if (i === currentCoachIndex) return;
+                    selector.value = String(i);
+                    selector.dispatchEvent(new Event('change'));
+                });
+                tabsEl.appendChild(tab);
+            });
+            if (data.coaches.length < 20) {
+                const add = document.createElement('button');
+                add.type = 'button';
+                add.className = 'coach-tab coach-tab-add';
+                add.textContent = '+ Coche';
+                add.addEventListener('click', () => {
+                    saveCurrent();
+                    const n = data.coaches.length + 1;
+                    data.coaches.push({ id: `C${n}`, name: `Coche ${n}`, layout: [] });
+                    currentCoachIndex = n - 1;
+                    syncSelectorOptions();
+                    renderTabs();
+                    fillSources();
+                    renderEditor(currentCoachIndex);
+                });
+                tabsEl.appendChild(add);
+            }
+            renameInput.value = data.coaches[currentCoachIndex].name;
+            const activeTab = tabsEl.querySelector('.coach-tab.active');
+            if (activeTab) {
+                tabsEl.scrollLeft = activeTab.offsetLeft - (tabsEl.clientWidth - activeTab.offsetWidth) / 2;
+            }
+        };
+
+        renameInput.addEventListener('input', () => {
+            const name = renameInput.value.trim() || `Coche ${currentCoachIndex + 1}`;
+            data.coaches[currentCoachIndex].name = name;
+            const tab = tabsEl.querySelectorAll('.coach-tab:not(.coach-tab-add)')[currentCoachIndex];
+            if (tab) tab.textContent = name;
+            syncSelectorOptions();
+            fillSources();
+        });
+
+        // Escuchar cambios en el selector (lo dispara también cada pestaña)
         selector.addEventListener('change', (e) => {
             // Guardar el layout del coche actual antes de cambiar
             const editor = window.SeatLayoutEditor;
@@ -600,9 +825,12 @@ const TrainModelWizard = {
             }
 
             currentCoachIndex = parseInt(e.target.value, 10);
+            renderTabs();
             fillSources();
             renderEditor(currentCoachIndex);
         });
+
+        renderTabs();
 
         return container;
     },

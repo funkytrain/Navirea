@@ -61,6 +61,7 @@ Hay **dos formas** de acceder al gestor:
   - ♿ **Tren Regional Accesible**: Con espacios PMR distribuidos
   - 📄 **Modelo en Blanco**: Comienza desde cero
 
+- También puedes elegir **«O partir de un tren existente»** para copiar los coches de un modelo ya creado
 - Haz clic en una plantilla para seleccionarla (aparecerá un ✓)
 - Si seleccionas una plantilla, el nombre se autocompletará
 
@@ -98,6 +99,21 @@ Este es el paso más importante. Aquí diseñarás la disposición de asientos d
 - **+ Agregar Fila de Asientos**: Agrega una nueva fila de asientos
 - **+ Agregar Espacio**: Agrega un espaciador vertical
 - **+ Agregar Especiales**: Agrega fila con elementos especiales (WC, EQ, etc.)
+
+#### Herramientas rápidas del editor
+
+Al diseñar cada coche (paso 3) tienes varias ayudas para no rellenar todo a mano:
+
+- **⚡ Generador rápido**: indica filas y disposición (2+2, 2+1, 3+2…) y se crea el coche completo con los asientos ya numerados.
+- **📋 Pegar patrón de texto**: pega algo como `1 2 _ 3 4` (una fila por línea). Las líneas `puerta` y `espacio` añaden esos bloques.
+- **🖌️ Pintar celdas**: elige una herramienta (asiento, vacío, WC, equipaje, mesa, PMR, silla de ruedas) y toca las celdas; con el ratón también puedes arrastrar. «Escribir» vuelve al modo de teclado.
+- **↕️ Reordenar arrastrando**: mantén pulsada una fila, una puerta o un espacio (o el asa ⠿) y arrástrala a su sitio. Los números se reordenan en directo.
+- **↔ Invertir / ⧉ Duplicar fila**, y **↶ Deshacer / ↷ Rehacer**.
+- **Pestañas de coches**: cambia de coche, renómbralo y añade más con **«+ Coche»**.
+- **Copiar entre coches**: copia el diseño de otro coche, repítelo en los siguientes o renumera todo el tren.
+- **Partir de un tren existente** (paso 1): copia los coches de un modelo ya creado (448, 463, 464…) y solo cambia las diferencias.
+- **Borrador automático**: si cierras el asistente sin terminar, al volver a abrirlo te ofrece continuar.
+- **Guía interactiva**: la primera vez se muestra un recorrido por el asistente; puedes repetirlo con el botón **«?»** de la cabecera.
 
 #### Panel Derecho: Vista Previa
 

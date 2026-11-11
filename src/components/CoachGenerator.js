@@ -49,6 +49,42 @@ const CoachGenerator = {
     },
 
     /**
+     * Convierte un texto en secciones de layout.
+     * Una fila por línea (o separadas por "/"). Tokens separados por espacios o comas:
+     *   número o # = asiento · _ - . x = vacío/pasillo · WC EQ MESA PMR MIN = especiales
+     * Líneas "puerta" o "espacio [altura]" crean bloques.
+     * @param {string} text
+     * @param {Function} nextNumber - devuelve un número nuevo para los "#"
+     * @returns {Array} secciones
+     */
+    parseText(text, nextNumber = () => 0) {
+        const sections = [];
+        const lines = String(text || '').split(/\r?\n|\//).map(l => l.trim()).filter(Boolean);
+
+        lines.forEach(line => {
+            const lower = line.toLowerCase();
+            const block = lower.match(/^(puerta|door|espacio|space)(?:[\s:]+(\d+))?$/);
+            if (block) {
+                const isDoor = block[1] === 'puerta' || block[1] === 'door';
+                const h = block[2] ? parseInt(block[2], 10) : (isDoor ? 120 : 80);
+                sections.push({ type: isDoor ? 'door' : 'space', height: h });
+                return;
+            }
+
+            const row = line.split(/[\s,;]+/).filter(Boolean).map(tok => {
+                const t = tok.toLowerCase();
+                if (/^\d+$/.test(t)) return parseInt(t, 10);
+                if (t === '#') return nextNumber();
+                if (['_', '-', '.', 'x', 'null', '|'].includes(t)) return null;
+                return tok.toUpperCase();
+            });
+            if (row.length) sections.push({ type: 'seats', positions: [row] });
+        });
+
+        return sections;
+    },
+
+    /**
      * Devuelve un clon del layout con los asientos renumerados desde startNumber
      * @returns {{layout: Array, next: number}} Layout nuevo y siguiente número libre
      */

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plantillatren-v8.27';
+const CACHE_NAME = 'plantillatren-v8.31';
 const urlsToCache = [
     '/',
     '/index.html',
@@ -48,6 +48,7 @@ const urlsToCache = [
     '/css/components/network-alerts.css',
     // ---- recorrido guiado ----
     '/src/features/onboarding-tour.js',
+    '/src/features/wizard-tour.js',
     '/css/components/tour.css'
 ];
 

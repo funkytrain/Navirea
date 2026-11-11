@@ -262,7 +262,7 @@ Navirea te permite crear y gestionar **modelos de trenes** y **trayectos** perso
 3. Sigue el asistente de 4 pasos:
    - Información básica (nombre, descripción).
    - Configuración de coches (cantidad, nombres).
-   - Editor visual de asientos (drag & drop para diseñar la disposición).
+   - Editor visual de asientos (generador rápido, pintar celdas y arrastrar filas para diseñar la disposición).
    - Vista previa y guardar.
 
 ### Crear trayecto personalizado
@@ -284,6 +284,21 @@ Al crear un modelo de tren, puedes elegir entre:
 - **Intercity 2 Coches**: Tren de dos vagones.
 - **Regional Accesible**: Con espacios PMR y zonas adaptadas.
 - **En Blanco**: Crea desde cero.
+
+### Editor de coches: herramientas rápidas
+
+Al diseñar cada coche (paso 3) tienes varias ayudas para no rellenar todo a mano:
+
+- **⚡ Generador rápido**: indica filas y disposición (2+2, 2+1, 3+2…) y se crea el coche completo con los asientos ya numerados.
+- **📋 Pegar patrón de texto**: pega algo como `1 2 _ 3 4` (una fila por línea). Las líneas `puerta` y `espacio` añaden esos bloques.
+- **🖌️ Pintar celdas**: elige una herramienta (asiento, vacío, WC, equipaje, mesa, PMR, silla de ruedas) y toca las celdas; con el ratón también puedes arrastrar. «Escribir» vuelve al modo de teclado.
+- **↕️ Reordenar arrastrando**: mantén pulsada una fila, una puerta o un espacio (o el asa ⠿) y arrástrala a su sitio. Los números se reordenan en directo.
+- **↔ Invertir / ⧉ Duplicar fila**, y **↶ Deshacer / ↷ Rehacer**.
+- **Pestañas de coches**: cambia de coche, renómbralo y añade más con **«+ Coche»**.
+- **Copiar entre coches**: copia el diseño de otro coche, repítelo en los siguientes o renumera todo el tren.
+- **Partir de un tren existente** (paso 1): copia los coches de un modelo ya creado (448, 463, 464…) y solo cambia las diferencias.
+- **Borrador automático**: si cierras el asistente sin terminar, al volver a abrirlo te ofrece continuar.
+- **Guía interactiva**: la primera vez se muestra un recorrido por el asistente; puedes repetirlo con el botón **«?»** de la cabecera.
 
 ### Compartir configuraciones
 

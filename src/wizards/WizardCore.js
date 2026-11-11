@@ -33,6 +33,7 @@ const WizardCore = {
         const container = document.createElement('div');
         container.className = 'wizard-container';
         wizard.container = container;
+        container.__wizard = wizard; // acceso externo (borrador, recorrido guiado)
 
         console.log('[WizardCore] Container creado');
 
@@ -288,6 +289,9 @@ const WizardCore = {
                 indicator.classList.add('completed');
             } else if (index === wizard.currentStepIndex) {
                 indicator.classList.add('active');
+                // En pantallas estrechas, asegurar que el paso activo se vea
+                // (solo scroll horizontal del propio contenedor, nunca de la página)
+                progressContainer.scrollLeft = indicator.offsetLeft - (progressContainer.clientWidth - indicator.offsetWidth) / 2;
             }
         });
     },
