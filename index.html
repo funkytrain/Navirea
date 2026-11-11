@@ -3,7 +3,13 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <script>
+        // iOS Safari ignora user-scalable=no: bloquear el zoom por pellizco manualmente
+        ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (ev) {
+            document.addEventListener(ev, function (e) { e.preventDefault(); });
+        });
+    </script>
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.jsonbin.io https://*.workers.dev; worker-src 'self'; manifest-src 'self'; frame-src https://manualtreneszgz.netlify.app https://pantallas-estaciones.vercel.app;">
     <title>Control de Billetes</title>
     <!-- CSS Variables (debe cargarse primero) -->
@@ -118,6 +124,7 @@
 
     <!-- Editor components -->
     <script src="src/components/ElementPalette.js"></script>
+    <script src="src/components/CoachGenerator.js"></script>
     <script src="src/components/SeatRowEditor.js"></script>
     <script src="src/components/LayoutPreview.js"></script>
     <script src="src/components/SeatLayoutEditor.js"></script>

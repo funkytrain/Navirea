@@ -520,6 +520,76 @@ const TrainModelWizard = {
         // Renderizar editor inicial
         renderEditor(currentCoachIndex);
 
+        // Barra de acciones rápidas entre coches
+        const saveCurrent = () => {
+            const ed = window.SeatLayoutEditor;
+            if (ed && ed.state) {
+                data.coaches[currentCoachIndex].layout = ed.getLayout();
+            }
+        };
+
+        const toolbar = document.createElement('div');
+        toolbar.className = 'coach-quick-actions';
+        toolbar.innerHTML = `
+            <select class="form-input qa-source" aria-label="Coche origen"></select>
+            <button type="button" class="editor-action-btn qa-copy-from">📋 Copiar diseño de este coche aquí</button>
+            <button type="button" class="editor-action-btn qa-copy-next">⏩ Copiar este coche a los siguientes</button>
+            <button type="button" class="editor-action-btn qa-renumber">🔢 Renumerar todo el tren</button>
+        `;
+        coachSelector.after(toolbar);
+
+        const sourceSelect = toolbar.querySelector('.qa-source');
+        const fillSources = () => {
+            sourceSelect.innerHTML = data.coaches
+                .map((c, i) => i === currentCoachIndex ? '' : `<option value="${i}">${c.name}</option>`)
+                .join('');
+            toolbar.querySelector('.qa-copy-from').disabled = data.coaches.length < 2;
+            toolbar.querySelector('.qa-copy-next').disabled = currentCoachIndex >= data.coaches.length - 1;
+        };
+
+        // Renumera los asientos de todos los coches de forma continua
+        const renumberTrain = () => {
+            let n = 1;
+            data.coaches.forEach(c => {
+                const r = window.CoachGenerator.renumberLayout(c.layout, n);
+                c.layout = r.layout;
+                n = r.next;
+            });
+        };
+
+        toolbar.querySelector('.qa-copy-from').addEventListener('click', () => {
+            const src = data.coaches[parseInt(sourceSelect.value, 10)];
+            if (!src || !src.layout || src.layout.length === 0) {
+                alert('El coche origen no tiene diseño todavía.');
+                return;
+            }
+            if (!confirm(`Se reemplazará el diseño de "${data.coaches[currentCoachIndex].name}" por el de "${src.name}". ¿Continuar?`)) return;
+            saveCurrent();
+            data.coaches[currentCoachIndex].layout = JSON.parse(JSON.stringify(src.layout));
+            renumberTrain();
+            renderEditor(currentCoachIndex);
+        });
+
+        toolbar.querySelector('.qa-copy-next').addEventListener('click', () => {
+            const count = data.coaches.length - currentCoachIndex - 1;
+            if (!confirm(`Se copiará el diseño de "${data.coaches[currentCoachIndex].name}" a los ${count} coche(s) siguientes, reemplazando su diseño. ¿Continuar?`)) return;
+            saveCurrent();
+            const base = data.coaches[currentCoachIndex].layout;
+            for (let i = currentCoachIndex + 1; i < data.coaches.length; i++) {
+                data.coaches[i].layout = JSON.parse(JSON.stringify(base));
+            }
+            renumberTrain();
+            renderEditor(currentCoachIndex);
+        });
+
+        toolbar.querySelector('.qa-renumber').addEventListener('click', () => {
+            saveCurrent();
+            renumberTrain();
+            renderEditor(currentCoachIndex);
+        });
+
+        fillSources();
+
         // Escuchar cambios en el selector
         const selector = coachSelector.querySelector('#coach-selector');
         selector.addEventListener('change', (e) => {
@@ -530,6 +600,7 @@ const TrainModelWizard = {
             }
 
             currentCoachIndex = parseInt(e.target.value, 10);
+            fillSources();
             renderEditor(currentCoachIndex);
         });
 

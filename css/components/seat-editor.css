@@ -552,7 +552,10 @@
 body.dark-mode .editor-panel,
 body.dark-mode .section-item,
 body.dark-mode .seat-row-editor,
-body.dark-mode .element-palette {
+body.dark-mode .element-palette,
+body.dark-mode .paint-toolbar,
+body.dark-mode .coach-generator,
+body.dark-mode .editor-right-panel.preview-open {
     background: var(--color-dark-surface, #1f2937);
     border-color: var(--color-dark-border, #374151);
 }
@@ -585,4 +588,172 @@ body.dark-mode .layout-preview-coach {
 
 body.dark-mode .seat-empty {
     border-color: var(--color-dark-border, #4b5563);
+}
+
+/* ===== GENERADOR RÁPIDO Y ACCIONES ENTRE COCHES ===== */
+
+.coach-generator {
+    border: 1px solid var(--color-border, #ddd);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 14px;
+}
+
+.coach-generator summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.coach-generator-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.coach-generator-body label {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 0.9rem;
+}
+
+.coach-generator-body .cg-check {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.coach-generator-body .cg-apply,
+.coach-generator-body small {
+    grid-column: 1 / -1;
+}
+
+.coach-quick-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 10px 0 14px;
+}
+
+.coach-quick-actions .qa-source {
+    flex: 1 1 100%;
+}
+
+.coach-quick-actions .editor-action-btn {
+    flex: 1 1 auto;
+    padding: 8px 12px;
+    font-size: 0.9rem;
+}
+
+.coach-quick-actions .editor-action-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* ===== HERRAMIENTAS DE PINTADO ===== */
+
+.paint-toolbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--color-surface, #fff);
+    border: 1px solid var(--color-border, #ddd);
+    border-radius: 8px;
+    padding: 10px;
+    margin-bottom: 14px;
+}
+
+.paint-toolbar-title {
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.paint-toolbar-title small {
+    display: block;
+    font-weight: 400;
+    opacity: 0.7;
+}
+
+.paint-toolbar-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.paint-tool {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 58px;
+    padding: 6px 8px;
+    border: 2px solid var(--color-border, #ddd);
+    border-radius: 8px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 1.2rem;
+}
+
+.paint-tool small {
+    font-size: 0.65rem;
+}
+
+.paint-tool.active {
+    border-color: var(--color-primary, #4f46e5);
+    background: var(--color-primary, #4f46e5);
+    color: #fff;
+}
+
+.sections-list.painting .seat-position-input {
+    cursor: crosshair;
+    caret-color: transparent;
+    user-select: none;
+}
+
+.sections-list.painting .seat-position-delete {
+    display: none;
+}
+
+/* ===== VISTA PREVIA COMO HOJA INFERIOR (MÓVIL/TABLET) ===== */
+
+.preview-fab {
+    display: none;
+}
+
+@media (max-width: 1024px) {
+    .preview-fab {
+        display: block;
+        position: fixed;
+        right: 14px;
+        bottom: 14px;
+        z-index: 1002;
+        padding: 12px 18px;
+        border: none;
+        border-radius: 999px;
+        background: var(--color-primary, #4f46e5);
+        color: #fff;
+        font-weight: 600;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+        cursor: pointer;
+    }
+
+    .editor-right-panel {
+        display: none;
+    }
+
+    .editor-right-panel.preview-open {
+        display: block;
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 60vh;
+        z-index: 1001;
+        overflow-y: auto;
+        background: var(--color-surface, #fff);
+        border-top: 2px solid var(--color-primary, #4f46e5);
+        box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.25);
+        padding-bottom: 70px;
+    }
 }

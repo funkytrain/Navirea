@@ -12,6 +12,10 @@ const SeatLayoutEditor = {
         coachName: 'Coche 1',
         autoNumber: true,
         nextSeatNumber: 1,
+        startNumber: 1,
+        tool: null,
+        painting: false,
+        paintDirty: false,
         onChange: null
     },
 
@@ -23,6 +27,10 @@ const SeatLayoutEditor = {
     init(options = {}) {
         // Establecer número inicial ANTES de crear el layout
         const startNumber = options.startNumber !== undefined ? options.startNumber : 1;
+        this.state.startNumber = startNumber;
+        this.state.tool = null;
+        this.state.painting = false;
+        this.state.paintDirty = false;
 
         // Inicializar estado
         this.state.layout = options.layout || this.createDefaultLayout(startNumber);
@@ -52,6 +60,17 @@ const SeatLayoutEditor = {
         const rightPanel = this.createRightPanel();
         container.appendChild(rightPanel);
 
+        // Botón flotante (solo móvil/tablet) para ver la vista previa en una hoja inferior
+        const fab = document.createElement('button');
+        fab.type = 'button';
+        fab.className = 'preview-fab';
+        fab.textContent = '👁️ Vista previa';
+        fab.addEventListener('click', () => {
+            const open = rightPanel.classList.toggle('preview-open');
+            fab.textContent = open ? '✖ Cerrar vista previa' : '👁️ Vista previa';
+        });
+        container.appendChild(fab);
+
         return container;
     },
 
@@ -68,6 +87,17 @@ const SeatLayoutEditor = {
         title.className = 'editor-title';
         title.textContent = 'Editor de Layout';
         panel.appendChild(title);
+
+        // Generador rápido de coche
+        if (window.CoachGenerator) {
+            panel.appendChild(window.CoachGenerator.createPanel({
+                startNumber: this.state.startNumber,
+                onGenerate: (layout) => this.setLayout(layout)
+            }));
+        }
+
+        // Herramientas para pintar celdas
+        panel.appendChild(this.createToolbar());
 
         // Controles generales
         const controls = this.createGeneralControls();
@@ -141,6 +171,7 @@ const SeatLayoutEditor = {
         container.id = 'sections-list';
 
         this.renderSections(container);
+        this.attachPaintListeners(container);
 
         return container;
     },
@@ -156,6 +187,164 @@ const SeatLayoutEditor = {
             const sectionElement = this.createSectionElement(section, index);
             container.appendChild(sectionElement);
         });
+
+        this.applyToolMode(container);
+    },
+
+    // ========================================================================
+    // PINTAR CELDAS CON HERRAMIENTAS
+    // ========================================================================
+
+    TOOLS: [
+        { id: 'seat', icon: '💺', label: 'Asiento' },
+        { id: 'empty', icon: '⚪', label: 'Vacío', value: null },
+        { id: 'wc', icon: '🚽', label: 'WC', value: 'WC' },
+        { id: 'eq', icon: '🧳', label: 'Equipaje', value: 'EQ' },
+        { id: 'mesa', icon: '🪑', label: 'Mesa', value: 'MESA' },
+        { id: 'pmr', icon: '♿', label: 'PMR', value: 'PMR' },
+        { id: 'min', icon: '🦽', label: 'Silla ruedas', value: 'MIN' }
+    ],
+
+    /**
+     * Barra de herramientas de pintado
+     */
+    createToolbar() {
+        const bar = document.createElement('div');
+        bar.className = 'paint-toolbar';
+        bar.innerHTML = '<div class="paint-toolbar-title">🖌️ Pintar celdas <small>Elige una herramienta y toca (o arrastra con el ratón) sobre las celdas</small></div>';
+
+        const row = document.createElement('div');
+        row.className = 'paint-toolbar-buttons';
+
+        const makeBtn = (id, icon, label) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'paint-tool';
+            b.dataset.tool = id;
+            b.innerHTML = `<span>${icon}</span><small>${label}</small>`;
+            b.addEventListener('click', () => {
+                const next = (this.state.tool === id || id === 'text') ? null : id;
+                this.setTool(next, bar);
+            });
+            return b;
+        };
+
+        row.appendChild(makeBtn('text', '✏️', 'Escribir'));
+        this.TOOLS.forEach(t => row.appendChild(makeBtn(t.id, t.icon, t.label)));
+        bar.appendChild(row);
+
+        this.setTool(this.state.tool, bar);
+        return bar;
+    },
+
+    setTool(toolId, bar) {
+        this.state.tool = toolId;
+        const toolbar = bar || document.querySelector('.paint-toolbar');
+        if (toolbar) {
+            toolbar.querySelectorAll('.paint-tool').forEach(b => {
+                const active = toolId ? b.dataset.tool === toolId : b.dataset.tool === 'text';
+                b.classList.toggle('active', active);
+            });
+        }
+        this.applyToolMode(document.getElementById('sections-list'));
+    },
+
+    /**
+     * Con una herramienta activa, las celdas dejan de ser editables por teclado
+     */
+    applyToolMode(container) {
+        if (!container) return;
+        const painting = !!this.state.tool;
+        container.classList.toggle('painting', painting);
+        container.querySelectorAll('.seat-position-input').forEach(input => {
+            input.readOnly = painting;
+        });
+    },
+
+    attachPaintListeners(list) {
+        const cellFrom = (el) => {
+            if (!el || !el.closest) return null;
+            if (el.closest('.seat-position-delete')) return null;
+            return el.closest('.seat-position-cell');
+        };
+
+        list.addEventListener('pointerdown', (e) => {
+            if (!this.state.tool || e.pointerType !== 'mouse' || e.button !== 0) return;
+            const cell = cellFrom(e.target);
+            if (!cell) return;
+            e.preventDefault();
+            this.state.painting = true;
+            this.paintCell(cell);
+        });
+
+        list.addEventListener('pointermove', (e) => {
+            if (!this.state.painting || e.pointerType !== 'mouse') return;
+            const cell = cellFrom(document.elementFromPoint(e.clientX, e.clientY));
+            if (cell) this.paintCell(cell);
+        });
+
+        const end = () => {
+            if (!this.state.painting) return;
+            this.state.painting = false;
+            this.finishPaint();
+        };
+        list.addEventListener('pointercancel', end);
+        document.addEventListener('pointerup', end);
+
+        // Toque en pantallas táctiles (y clic normal)
+        list.addEventListener('click', (e) => {
+            if (!this.state.tool) return;
+            const cell = cellFrom(e.target);
+            if (!cell) return;
+            this.paintCell(cell);
+            this.finishPaint();
+        });
+    },
+
+    /**
+     * Aplica la herramienta activa a una celda (sin redibujar hasta soltar)
+     */
+    paintCell(cell) {
+        const section = cell.closest('.section-item');
+        if (!section || !this.state.tool) return;
+
+        const sectionIndex = parseInt(section.dataset.sectionIndex, 10);
+        const rowIndex = parseInt(cell.dataset.rowIndex, 10);
+        const posIndex = parseInt(cell.dataset.posIndex, 10);
+        const row = this.state.layout[sectionIndex]?.positions?.[rowIndex];
+        if (!row || posIndex >= row.length) return;
+
+        const tool = this.TOOLS.find(t => t.id === this.state.tool);
+        if (!tool) return;
+
+        const current = row[posIndex];
+
+        if (tool.id === 'seat') {
+            if (typeof current === 'number') return;
+            row[posIndex] = this.state.nextSeatNumber++;
+        } else {
+            if (current === tool.value) return;
+            row[posIndex] = tool.value;
+        }
+
+        this.state.paintDirty = true;
+
+        // Reflejo visual inmediato
+        const input = cell.querySelector('.seat-position-input');
+        if (input) {
+            input.value = window.SeatRowEditor.formatPositionValue(row[posIndex]);
+            input.dataset.positionType = window.SeatRowEditor.detectPositionType(row[posIndex]);
+        }
+    },
+
+    finishPaint() {
+        if (!this.state.paintDirty) return;
+        this.state.paintDirty = false;
+        if (this.state.autoNumber) {
+            this.renumberSeats(); // renumera y refresca
+        } else {
+            this.refresh();
+        }
     },
 
     /**
@@ -434,7 +623,7 @@ const SeatLayoutEditor = {
      * Renumera todos los asientos
      */
     renumberSeats() {
-        let currentNumber = 1;
+        let currentNumber = this.state.startNumber || 1;
 
         this.state.layout.forEach(section => {
             if (section.type === 'seats' && section.positions) {
@@ -462,15 +651,26 @@ const SeatLayoutEditor = {
         const row = section.positions[rowIndex];
         if (!row) return;
 
+        const wasSeat = typeof row[posIndex] === 'number';
+        let seatChanged = false;
+
         if (isDelete) {
             // Eliminar posición
             row.splice(posIndex, 1);
+            seatChanged = wasSeat;
         } else if (isAdd) {
             // Agregar nueva posición
             row.push(null);
         } else {
             // Actualizar valor
             row[posIndex] = value;
+            seatChanged = wasSeat !== (typeof value === 'number');
+        }
+
+        // Numeración automática: si aparece o desaparece un asiento, renumerar todo
+        if (this.state.autoNumber && seatChanged) {
+            this.renumberSeats();
+            return;
         }
 
         this.refresh();

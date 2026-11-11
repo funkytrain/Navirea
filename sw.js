@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plantillatren-v8.25';
+const CACHE_NAME = 'plantillatren-v8.27';
 const urlsToCache = [
     '/',
     '/index.html',
