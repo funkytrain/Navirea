@@ -1,7 +1,9 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('vm');
-const { read, readJson, appScripts } = require('./helpers');
+const fs = require('fs');
+const path = require('path');
+const { ROOT, read, readJson, appScripts } = require('./helpers');
 
 test('todos los scripts de index.html tienen sintaxis válida', () => {
     const scripts = appScripts();
@@ -12,6 +14,14 @@ test('todos los scripts de index.html tienen sintaxis válida', () => {
             : read(src);
         assert.doesNotThrow(() => new vm.Script(code, { filename: src }));
     });
+});
+
+test('index.html carga todo src/app y deja script.js para el final', () => {
+    // script.js exporta y arranca: necesita que lo demás ya esté declarado
+    const loaded = appScripts().map(s => s.src);
+    fs.readdirSync(path.join(ROOT, 'src/app')).forEach(file =>
+        assert.ok(loaded.includes(`src/app/${file}`), `falta src/app/${file}`));
+    assert.equal(loaded.at(-1), 'script.js');
 });
 
 test('ninguna función global se declara dos veces', () => {

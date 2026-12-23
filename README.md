@@ -383,7 +383,9 @@ Navirea/
 │   ├── variables.css
 │   ├── splash.css
 │   └── components/             # Estilos de componentes
+├── script.js                   # Arranque: render(), exportaciones e inicio
 ├── src/
+│   ├── app/                    # Núcleo de la app por temas (asientos, coches, ruta, notas…)
 │   ├── config/                 # Constantes y catálogos (tipos PMR)
 │   ├── services/               # Servicios (ConfigurationManager, AppState, RealtimeService)
 │   ├── utils/                  # Utilidades (data-loader, templates, validadores)

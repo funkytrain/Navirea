@@ -7,7 +7,7 @@
 // ============================================================================
 
 // <precache> Generado por scripts/update-precache.js: no editar a mano
-const VERSION = '61c67d74c1';
+const VERSION = '595bc99791';
 const PRECACHE_URLS = [
     './',
     'config.js',
@@ -40,6 +40,18 @@ const PRECACHE_URLS = [
     'js/splash.js',
     'manifest.json',
     'script.js',
+    'src/app/coaches.js',
+    'src/app/header.js',
+    'src/app/notes.js',
+    'src/app/route-stops.js',
+    'src/app/seat-data.js',
+    'src/app/seat-modal.js',
+    'src/app/seat-touch.js',
+    'src/app/state.js',
+    'src/app/train-service.js',
+    'src/app/turn-files.js',
+    'src/app/units-470.js',
+    'src/app/variants.js',
     'src/components/CoachGenerator.js',
     'src/components/ConfigurationManagerUI.js',
     'src/components/ElementPalette.js',
