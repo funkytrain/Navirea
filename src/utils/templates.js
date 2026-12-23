@@ -278,7 +278,10 @@ function generateMoreOptionsMenu(hasShiftHistory) {
             <line x1="12" y1="9" x2="12" y2="13"/>
             <line x1="12" y1="17" x2="12.01" y2="17"/>
         </svg>
-        Estado de la red${adifRegion ? ` (${window.escapeHtml(adifRegion)})` : ''}
+        <span>
+            Estado de la red${adifRegion ? ` (${window.escapeHtml(adifRegion)})` : ''}
+            <small id="adif-status-note" class="na-status-note">${window.escapeHtml(window.NetworkAlerts?.statusNote() || '')}</small>
+        </span>
     </button>
     <button class="more-option" onclick="toggleShareSubmenu(); event.stopPropagation();">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">

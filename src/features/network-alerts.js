@@ -9,7 +9,8 @@
 //
 //   1. Degrada en silencio. Si el Worker no responde, Adif bloquea la
 //      petición o la página cambia de formato, no pasa nada: no hay aviso y
-//      la app funciona igual. Ningún error sale de aquí.
+//      la app funciona igual. Ningún error sale de aquí, pero sí se dice que
+//      no hay datos: callarlo parecería que no hay incidencias.
 //
 //   2. No toca window.state ni re-renderiza: el aviso es un nodo propio, así
 //      que no entra en los snapshots de undo ni roba el foco de los inputs.
@@ -31,6 +32,10 @@ const NetworkAlerts = {
     // Cada cuánto se reevalúa lo ya descargado (cambio de tren, de ruta...).
     // No hace red: solo recalcula y repinta el aviso.
     EVAL_INTERVAL: 30 * 1000,
+
+    // A partir de cuándo una lista ya no vale si las consultas fallan. Un
+    // fallo suelto no cuenta: la última lista buena sigue siendo reciente.
+    STALE_AFTER: 15 * 60 * 1000,
 
     STORAGE_KEY: 'navirea_net_alerts_seen',
 
@@ -69,6 +74,8 @@ const NetworkAlerts = {
     _incidents: [],        // última lista válida recibida del Worker
     _lastFetchOk: null,
     _lastFetchTry: 0,
+    _lastFetchFailed: false,
+    _unavailableToldOnce: false,
     _fetching: false,
     _shownKey: null,       // incidencias pendientes ya pintadas en el aviso
 
@@ -116,6 +123,7 @@ const NetworkAlerts = {
             // estaciones desconocidas) no hay nada que vigilar ni que pedir.
             if (!regions.length) {
                 this._render([]);
+                this._renderStatus();
                 return;
             }
 
@@ -123,6 +131,7 @@ const NetworkAlerts = {
             if (due) await this._fetchIncidents();
 
             this._render(this._pendingFor(regions));
+            this._renderStatus();
         } catch (err) {
             console.info('[NetworkAlerts] Error ignorado:', err.message);
         }
@@ -146,13 +155,41 @@ const NetworkAlerts = {
 
             this._incidents = data.incidencias;
             this._lastFetchOk = Date.now();
+            this._lastFetchFailed = false;
             this._pruneSeen();
         } catch (err) {
             // Se conserva la última lista buena: un fallo puntual no debe
             // hacer desaparecer un aviso que sigue vigente.
+            this._lastFetchFailed = true;
             console.info('[NetworkAlerts] Sin datos de Adif:', err.message);
         } finally {
             this._fetching = false;
+        }
+    },
+
+    // --- Disponibilidad ----------------------------------------------------
+
+    /** true si se vigila este tren pero no hay una lista reciente de Adif. */
+    isUnavailable() {
+        return this._lastFetchFailed &&
+            this.getTrainRegions().length > 0 &&
+            Date.now() - (this._lastFetchOk || 0) > this.STALE_AFTER;
+    },
+
+    /** Texto para la opción "Estado de la red" del menú (vacío si todo va bien). */
+    statusNote() {
+        return this.isUnavailable() ? 'Sin datos de Adif' : '';
+    },
+
+    _renderStatus() {
+        const note = this.statusNote();
+        const el = document.getElementById('adif-status-note');
+        if (el) el.textContent = note;
+
+        // Una sola vez por sesión, y no si es el móvil el que está sin conexión
+        if (note && !this._unavailableToldOnce && navigator.onLine) {
+            this._unavailableToldOnce = true;
+            window.showToast?.('Sin datos de Adif: no se avisará de incidencias en la red', 5000);
         }
     },
 
