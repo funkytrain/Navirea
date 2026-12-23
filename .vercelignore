@@ -8,7 +8,6 @@
 /screenshots
 /test-*.html
 /estaciones.csv
-/splash.png
 /config.local.example.js
 config.local.js
 *.md
