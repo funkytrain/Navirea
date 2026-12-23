@@ -84,9 +84,22 @@ const ConfigurationManager = {
             }
         }
 
+        // Un modelo personalizado incompleto dejaba la app en blanco en cada
+        // arranque: no se ofrece, pero sigue en el gestor para poder borrarlo.
+        // Los del sistema tienen prioridad si coincide el id.
+        const usableUserModels = {};
+        for (const [id, model] of Object.entries(userModels)) {
+            if (id in systemModels) continue;
+            if (window.ConfigValidator.isUsableTrainModel(model)) {
+                usableUserModels[id] = model;
+            } else {
+                console.warn(`Modelo personalizado "${id}" incompleto: se ignora`);
+            }
+        }
+
         return {
             ...visibleSystemModels,
-            ...userModels
+            ...usableUserModels
         };
     },
 
@@ -213,13 +226,7 @@ const ConfigurationManager = {
      */
     deleteCustomTrainModel(modelId) {
         try {
-            if (!window.IdGenerator.isCustomId(modelId)) {
-                return {
-                    success: false,
-                    error: 'Solo se pueden eliminar modelos personalizados'
-                };
-            }
-
+            // Solo se busca entre los personalizados: los del sistema no se tocan
             const models = this.getUserTrainModels();
 
             if (!models[modelId]) {
@@ -840,10 +847,62 @@ const ConfigurationManager = {
     },
 
     /**
+     * Ejecuta un validador sobre datos ajenos sin que un tipo inesperado lo rompa
+     * @returns {Array<string>} Errores encontrados (vacío si es válido)
+     */
+    _validateSafely(validator, value) {
+        try {
+            return validator(value, []).errors;
+        } catch (e) {
+            return ['formato no válido'];
+        }
+    },
+
+    /**
+     * Comprueba un modelo importado y lo deja listo para guardar
+     * @returns {{model?: Object, error?: string}}
+     */
+    _prepareImportedModel(raw, existingIds) {
+        const name = raw && typeof raw.name === 'string' ? raw.name.slice(0, 50) : 'sin nombre';
+        const errors = this._validateSafely(window.ConfigValidator.validateTrainModel, raw);
+        if (!errors.length && !window.ConfigValidator.hasSafeIds(raw)) {
+            errors.push('contiene identificadores no válidos');
+        }
+        if (errors.length) return { error: `Modelo "${name}": ${errors[0]}` };
+
+        // Un id ajeno al formato de la app (p. ej. "470") taparía al modelo del
+        // sistema y no se podría borrar: se le asigna uno nuevo
+        const id = /^(train|custom)_\w+$/.test(raw.id)
+            ? raw.id
+            : window.IdGenerator.generateUniqueId('train', existingIds);
+
+        return {
+            model: { ...raw, id, custom: true, importedAt: new Date().toISOString() }
+        };
+    },
+
+    /**
+     * Comprueba una ruta importada y la deja lista para guardar
+     * @returns {{route?: Object, error?: string}}
+     */
+    _prepareImportedRoute(raw) {
+        const number = String(raw?.trainNumber ?? '').slice(0, 20);
+        const errors = this._validateSafely(window.ConfigValidator.validateRoute, raw);
+        if (!errors.length && !/^[\w-]{1,20}$/.test(String(raw.trainNumber))) {
+            errors.push('número de tren no válido');
+        }
+        if (errors.length) return { error: `Trayecto "${number}": ${errors[0]}` };
+
+        return {
+            route: { ...raw, trainNumber: number, custom: true, importedAt: new Date().toISOString() }
+        };
+    },
+
+    /**
      * Importa configuraciones desde un archivo
      * @param {Object} config - Configuración a importar
      * @param {boolean} merge - Si true, fusiona con existentes; si false, reemplaza
-     * @returns {Object} { success: boolean, imported: Object, error?: string }
+     * @returns {Object} { success: boolean, imported: Object, skipped: Array<string>, error?: string }
      */
     importConfiguration(config, merge = true) {
         try {
@@ -862,17 +921,20 @@ const ConfigurationManager = {
                 routes: 0,
                 stops: 0
             };
+            // Elementos descartados, con el motivo, para avisar al usuario
+            const skipped = [];
 
             // Importar modelos de tren
-            if (config.data.trainModels && Array.isArray(config.data.trainModels)) {
+            if (config.data.trainModels) {
                 const existingModels = merge ? this.getUserTrainModels() : {};
 
-                config.data.trainModels.forEach(model => {
-                    existingModels[model.id] = {
-                        ...model,
-                        custom: true,
-                        importedAt: new Date().toISOString()
-                    };
+                config.data.trainModels.forEach(raw => {
+                    const { model, error } = this._prepareImportedModel(raw, Object.keys(existingModels));
+                    if (error) {
+                        skipped.push(error);
+                        return;
+                    }
+                    existingModels[model.id] = model;
                     imported.trainModels++;
                 });
 
@@ -883,15 +945,16 @@ const ConfigurationManager = {
             }
 
             // Importar rutas
-            if (config.data.routes && Array.isArray(config.data.routes)) {
+            if (config.data.routes) {
                 const existingRoutes = merge ? this.getUserRoutes() : {};
 
-                config.data.routes.forEach(route => {
-                    existingRoutes[route.trainNumber] = {
-                        ...route,
-                        custom: true,
-                        importedAt: new Date().toISOString()
-                    };
+                config.data.routes.forEach(raw => {
+                    const { route, error } = this._prepareImportedRoute(raw);
+                    if (error) {
+                        skipped.push(error);
+                        return;
+                    }
+                    existingRoutes[route.trainNumber] = route;
                     imported.routes++;
                 });
 
@@ -902,16 +965,18 @@ const ConfigurationManager = {
             }
 
             // Importar paradas
-            if (config.data.stops && Array.isArray(config.data.stops)) {
+            if (config.data.stops) {
                 const existingStops = merge ? this.getUserStops() : [];
 
-                config.data.stops.forEach(stop => {
+                config.data.stops.forEach(raw => {
+                    const errors = this._validateSafely(window.ConfigValidator.validateStop, raw);
+                    if (errors.length) {
+                        skipped.push(`Parada: ${errors[0]}`);
+                        return;
+                    }
                     // Evitar duplicados por abreviatura
-                    if (!existingStops.find(s => s.abbr === stop.abbr)) {
-                        existingStops.push({
-                            ...stop,
-                            custom: true
-                        });
+                    if (!existingStops.find(s => s.abbr === raw.abbr)) {
+                        existingStops.push({ full: raw.full, abbr: raw.abbr, custom: true });
                         imported.stops++;
                     }
                 });
@@ -922,11 +987,17 @@ const ConfigurationManager = {
                 );
             }
 
+            const total = imported.trainModels + imported.routes + imported.stops;
+            if (total === 0 && skipped.length) {
+                return { success: false, error: skipped.join('\n') };
+            }
+
             console.log(`✅ Configuración importada: ${imported.trainModels} modelos, ${imported.routes} rutas, ${imported.stops} paradas`);
 
             return {
                 success: true,
-                imported
+                imported,
+                skipped
             };
         } catch (e) {
             console.error('Error importando configuración:', e);
@@ -998,6 +1069,9 @@ const ConfigurationManager = {
         const savedDarkMode = localStorage.getItem('darkMode');
         if (savedDarkMode) window.state.darkMode = savedDarkMode === 'true';
 
+        window.state.rotateSeats = localStorage.getItem('rotateSeats') === 'true';
+        window.state.headerCollapsed = localStorage.getItem('headerCollapsed') === 'true';
+
         const savedTrainNumber = localStorage.getItem(`train${window.state.selectedTrain}Number`);
         if (savedTrainNumber) window.state.trainNumber = savedTrainNumber;
 
@@ -1055,33 +1129,51 @@ const ConfigurationManager = {
     },
 
     /**
+     * Guarda un valor, o borra la clave si no hay nada que guardar
+     */
+    _setOrRemove(key, value) {
+        if (value) localStorage.setItem(key, value);
+        else localStorage.removeItem(key);
+    },
+
+    /**
+     * Avisa de que no se ha podido guardar (normalmente, almacenamiento lleno).
+     * Como mucho una vez cada 10 s: se guarda en cada pulsación de tecla.
+     */
+    _notifySaveError(error) {
+        console.error('Error al guardar los datos:', error);
+        const now = Date.now();
+        if (now - (this._lastSaveErrorNotice || 0) < 10000) return;
+        this._lastSaveErrorNotice = now;
+        window.showToast?.('⚠️ No se ha podido guardar: almacenamiento lleno. Borra los backups automáticos (menú ⋮) o exporta el turno.', 6000);
+    },
+
+    /**
      * Persiste el estado de sesión actual en localStorage
+     * @returns {boolean} false si no se ha podido guardar
      */
     saveData() {
+        try {
+            this._writeSessionData();
+            return true;
+        } catch (e) {
+            this._notifySaveError(e);
+            return false;
+        }
+    },
+
+    _writeSessionData() {
         const t = window.state.selectedTrain;
         localStorage.setItem('selectedTrain', t);
         localStorage.setItem(`train${t}Data`, JSON.stringify(window.state.seatData));
         localStorage.setItem(`train${t}Direction`, JSON.stringify(window.state.trainDirection));
         localStorage.setItem('darkMode', window.state.darkMode);
 
-        if (window.state.trainNumber) {
-            localStorage.setItem(`train${t}Number`, window.state.trainNumber);
-        }
-        if (window.state.currentStop) {
-            localStorage.setItem(`train${t}CurrentStop`, window.state.currentStop);
-        }
-
-        if (window.state.importantStop) {
-            localStorage.setItem('importantStop', window.state.importantStop);
-        } else {
-            localStorage.removeItem('importantStop');
-        }
-
-        if (window.state.importantStop2) {
-            localStorage.setItem('importantStop2', window.state.importantStop2);
-        } else {
-            localStorage.removeItem('importantStop2');
-        }
+        // Sin valor hay que borrar la clave: si no, el dato antiguo reaparece al recargar
+        this._setOrRemove(`train${t}Number`, window.state.trainNumber);
+        this._setOrRemove(`train${t}CurrentStop`, window.state.currentStop);
+        this._setOrRemove('importantStop', window.state.importantStop);
+        this._setOrRemove('importantStop2', window.state.importantStop2);
 
         if (window.state.serviceNotes !== undefined) {
             localStorage.setItem(`train${t}ServiceNotes`, window.state.serviceNotes);
@@ -1113,17 +1205,10 @@ const ConfigurationManager = {
     saveAutoBackup() {
         const t = window.state.selectedTrain;
         const backupData = {
-            trainModel: t,
-            seatData: window.state.seatData,
-            trainDirection: window.state.trainDirection,
-            serviceNotes: window.state.serviceNotes || '',
-            incidents: window.state.incidents || {},
-            trainNumber: window.state.trainNumber || null,
-            currentStop: window.state.currentStop || null,
-            timestamp: new Date().toISOString(),
-            ...(window.trainHasVariants && window.trainHasVariants(t) && {
-                [`coach${t}Variants`]: window.getCoachVariants(t)
-            })
+            ...window.TurnData.build(),
+            // Siempre presente: distingue los backups sin notas de los antiguos, que no las guardaban
+            coachNotes: window.state.coachNotes || {},
+            timestamp: new Date().toISOString()
         };
 
         const key = `autoBackups_${t}`;
@@ -1159,31 +1244,10 @@ const ConfigurationManager = {
     },
 
     restoreFromBackup(backup) {
-        // Cerrar el tren actual en el historial de jornada antes de reemplazar el state
-        if (typeof closeCurrentShiftEntry === 'function') closeCurrentShiftEntry();
-
-        window.state.seatData = backup.seatData || {};
-        window.state.trainDirection = backup.trainDirection || {};
-        window.state.serviceNotes = backup.serviceNotes || '';
-        window.state.incidents = backup.incidents || {};
-
-        if (backup.trainNumber) {
-            window.state.trainNumber = backup.trainNumber;
-            localStorage.setItem('trainNumber', backup.trainNumber);
-        }
-        if (backup.currentStop) {
-            window.state.currentStop = backup.currentStop;
-            localStorage.setItem('currentStop', backup.currentStop);
-        }
-        const backupVariants = backup[`coach${window.state.selectedTrain}Variants`];
-        if (backupVariants) {
-            window.setCoachVariants(window.state.selectedTrain, backupVariants);
-        }
-
-        this.saveData();
-
-        // Registrar inicio del tren restaurado en el historial de jornada
-        if (typeof initShiftEntry === 'function') initShiftEntry();
+        const turn = window.TurnData.sanitize({ trainModel: window.state.selectedTrain, ...backup });
+        // Los backups antiguos no incluían las notas por coche: conservar las actuales
+        if (!backup.coachNotes) turn.coachNotes = window.state.coachNotes || {};
+        window.TurnData.apply(turn, { undoLabel: 'Restaurar backup' });
     },
 
     clearAllAutoBackups() {
@@ -1208,13 +1272,13 @@ const ConfigurationManager = {
 
     saveTrainNumber() {
         try {
-            if (window.state.trainNumber) localStorage.setItem('trainNumber', window.state.trainNumber);
+            this._setOrRemove(`train${window.state.selectedTrain}Number`, window.state.trainNumber);
         } catch (e) { console.warn('Error al guardar número de tren', e); }
     },
 
     saveCurrentStop() {
         try {
-            if (window.state.currentStop) localStorage.setItem('currentStop', window.state.currentStop);
+            this._setOrRemove(`train${window.state.selectedTrain}CurrentStop`, window.state.currentStop);
         } catch (e) { console.warn('Error al guardar parada actual', e); }
     },
 
@@ -1263,6 +1327,7 @@ const ConfigurationManager = {
             localStorage.removeItem(`train${t}Notes`);
             localStorage.removeItem(`train${t}Incidents`);
             localStorage.removeItem(`train${t}CopiedData`);
+            localStorage.removeItem(`train${t}LastCopied`);
             localStorage.removeItem(`train${t}CoachNotes`);
             localStorage.removeItem(`train${t}ServiceNotes`);
             localStorage.removeItem(`train${t}Number`);
@@ -1291,7 +1356,7 @@ const ConfigurationManager = {
         // Incluir modelos que ya no estén cargados pero conserven datos en localStorage
         try {
             Object.keys(localStorage).forEach(k => {
-                const m = k.match(/^train(.+?)(?:Data|Direction|Notes|Incidents|CopiedData|CoachNotes|ServiceNotes|Number|CurrentStop)$/)
+                const m = k.match(/^train(.+?)(?:Data|Direction|Notes|Incidents|CopiedData|LastCopied|CoachNotes|ServiceNotes|Number|CurrentStop)$/)
                     || k.match(/^autoBackups_(.+)$/);
                 if (m && m[1]) models.add(m[1]);
             });
@@ -1314,30 +1379,6 @@ const ConfigurationManager = {
             localStorage.removeItem(`train${t}CopiedData`);
             localStorage.removeItem(`autoBackups_${t}`);
         } catch (e) { console.warn('Error al limpiar datos de asientos', e); }
-    },
-
-    saveImportedData(turnData) {
-        try {
-            if (turnData.trainModel) localStorage.setItem('selectedTrain', turnData.trainModel);
-            if (turnData.trainNumber) localStorage.setItem('trainNumber', turnData.trainNumber);
-            if (turnData.currentStop) localStorage.setItem('currentStop', turnData.currentStop);
-            const importedVariants = turnData[`coach${turnData.trainModel}Variants`];
-            if (importedVariants) {
-                localStorage.setItem(`coach${turnData.trainModel}Variants`, JSON.stringify(importedVariants));
-            }
-            if (turnData.seatData) {
-                localStorage.setItem(`train${turnData.trainModel}Data`, JSON.stringify(turnData.seatData));
-            }
-            if (turnData.trainDirection) {
-                localStorage.setItem(`train${turnData.trainModel}Direction`, JSON.stringify(turnData.trainDirection));
-            }
-            if (turnData.serviceNotes !== undefined) {
-                localStorage.setItem(`train${turnData.trainModel}Notes`, turnData.serviceNotes);
-            }
-            if (turnData.incidents) {
-                localStorage.setItem(`train${turnData.trainModel}Incidents`, JSON.stringify(turnData.incidents));
-            }
-        } catch (e) { console.warn('Error al guardar datos importados', e); }
     }
 };
 
@@ -1364,7 +1405,6 @@ window.clearTrainData        = (t) => ConfigurationManager.clearTrainData(t);
 window.clearAllTrainsData    = () => ConfigurationManager.clearAllTrainsData();
 window.clearCurrentTrainData = () => ConfigurationManager.clearCurrentTrainData();
 window.clearSeatsData        = () => ConfigurationManager.clearSeatsData();
-window.saveImportedData      = (d) => ConfigurationManager.saveImportedData(d);
 window.getAutoBackups        = () => ConfigurationManager.getAutoBackups();
 window.restoreFromBackup     = (b) => ConfigurationManager.restoreFromBackup(b);
 window.clearAllAutoBackups   = () => ConfigurationManager.clearAllAutoBackups();

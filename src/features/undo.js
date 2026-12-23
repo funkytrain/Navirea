@@ -6,19 +6,44 @@
 
 const MAX_UNDO_STEPS = 20;
 
-// Stack de snapshots: [{seatData, incidents, trainNumber, currentStop, serviceNotes, importantStop, importantStop2, label}, ...]
+// Stack de snapshots: [{...AppState.snapshot(), label, groupKey}, ...]
 let undoStack = [];
 
 /**
  * Captura un snapshot del estado operativo actual y lo apila.
  * Llamar ANTES de modificar el estado.
  * @param {string} label - Descripción de la acción (para mostrar en el botón)
+ * @param {string} [groupKey] - Agrupa llamadas seguidas (p. ej. cada letra de un
+ *   comentario) en un solo paso, hasta que otra acción o endUndoGroup() lo cierre
+ * @returns {Object} Snapshot apilado (sirve para undoIfLast)
  */
-function pushUndo(label) {
-    const snapshot = { ...window.AppState.snapshot(), label: label || 'Acción' };
+function pushUndo(label, groupKey = null) {
+    const last = undoStack[undoStack.length - 1];
+    if (groupKey && last && last.groupKey === groupKey) return last;
+
+    const snapshot = { ...window.AppState.snapshot(), label: label || 'Acción', groupKey };
     undoStack.push(snapshot);
     if (undoStack.length > MAX_UNDO_STEPS) undoStack.shift();
     updateUndoButton();
+    return snapshot;
+}
+
+/**
+ * Cierra el grupo abierto: lo siguiente que se escriba será un paso nuevo.
+ */
+function endUndoGroup() {
+    const last = undoStack[undoStack.length - 1];
+    if (last) last.groupKey = null;
+}
+
+/**
+ * Deshace solo si el snapshot dado sigue siendo la última acción.
+ * @returns {boolean} true si se ha deshecho
+ */
+function undoIfLast(snapshot) {
+    if (!snapshot || undoStack[undoStack.length - 1] !== snapshot) return false;
+    undo();
+    return true;
 }
 
 /**
@@ -82,7 +107,9 @@ function clearUndoStack() {
 }
 
 // Exportar
-window.UndoSystem = { pushUndo, undo, clearUndoStack, updateUndoButton };
+window.UndoSystem = { pushUndo, undo, undoIfLast, endUndoGroup, clearUndoStack, updateUndoButton };
 window.pushUndo = pushUndo;
 window.undo = undo;
 window.clearUndoStack = clearUndoStack;
+window.endUndoGroup = endUndoGroup;
+window.undoIfLast = undoIfLast;

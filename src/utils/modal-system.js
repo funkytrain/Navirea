@@ -9,10 +9,20 @@
  * Escapa caracteres HTML para prevenir XSS
  */
 function escapeHtml(str) {
-    if (!str) return '';
+    if (str === null || str === undefined || str === false) return '';
     return String(str).replace(/[&<>"']/g, function (m) {
         return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m];
     });
+}
+
+/**
+ * Prepara un valor como argumento de una función dentro de un onclick="...".
+ * Escapar solo como HTML no basta: el navegador decodifica &#39; antes de
+ * ejecutar el atributo y una comilla cerraría la cadena.
+ * Uso: onclick="abrir(${jsArg(nombre)})" (sin comillas alrededor)
+ */
+function jsArg(value) {
+    return escapeHtml(JSON.stringify(String(value)));
 }
 
 /**
@@ -120,7 +130,7 @@ function createInputModalWithSuggestions(config) {
             <div class="modal about-modal" onclick="event.stopPropagation()">
                 <div class="modal-header">
                     <div class="modal-header-top">
-                        <h3 class="modal-title">${config.title}</h3>
+                        <h3 class="modal-title">${escapeHtml(config.title)}</h3>
                         <button class="close-btn" onclick="closeFilterInputModal()">
                             ${getCloseButtonSVG()}
                         </button>
@@ -128,13 +138,13 @@ function createInputModalWithSuggestions(config) {
                 </div>
                 <div class="filter-input-content">
                     ${config.extraContent || ''}
-                    <label class="filter-input-label">${config.label}</label>
+                    <label class="filter-input-label">${escapeHtml(config.label)}</label>
                     <div style="position: relative;">
                         <input
                             type="text"
                             id="${config.inputId}"
                             class="filter-text-input"
-                            placeholder="${config.placeholder}"
+                            placeholder="${escapeHtml(config.placeholder)}"
                             oninput="${oninputCall}"
                             autocomplete="off"
                         />
@@ -166,19 +176,19 @@ function createSimpleInputModal(config) {
             <div class="modal about-modal" onclick="event.stopPropagation()">
                 <div class="modal-header">
                     <div class="modal-header-top">
-                        <h3 class="modal-title">${config.title}</h3>
+                        <h3 class="modal-title">${escapeHtml(config.title)}</h3>
                         <button class="close-btn" onclick="closeFilterInputModal()">
                             ${getCloseButtonSVG()}
                         </button>
                     </div>
                 </div>
                 <div class="filter-input-content">
-                    <label class="filter-input-label">${config.label}</label>
+                    <label class="filter-input-label">${escapeHtml(config.label)}</label>
                     <input
                         type="text"
                         id="${config.inputId}"
                         class="filter-text-input"
-                        placeholder="${config.placeholder}"
+                        placeholder="${escapeHtml(config.placeholder)}"
                         onkeypress="if(event.key==='Enter') ${config.onEnter}()"
                     />
                 </div>
@@ -217,15 +227,15 @@ function createFilterResultsModal(config) {
         <div class="modal-overlay" onclick="closeFilterModal(event)">
             <div class="modal filter-modal" onclick="event.stopPropagation()">
                 <div class="modal-header">
-                    <h3 class="modal-title">${config.title}</h3>
-                    ${config.subtitle ? `<p style="font-size: 0.9rem; margin-top: 0.5rem;">${config.subtitle}</p>` : ''}
+                    <h3 class="modal-title">${escapeHtml(config.title)}</h3>
+                    ${config.subtitle ? `<p style="font-size: 0.9rem; margin-top: 0.5rem;">${escapeHtml(config.subtitle)}</p>` : ''}
                     <button class="close-btn" onclick="closeFilterModal()">
                         ${getCloseButtonSVG()}
                     </button>
                 </div>
                 <div class="filter-results">
                     ${totalLine}
-                    <pre>${config.details}</pre>
+                    <pre>${escapeHtml(config.details)}</pre>
                 </div>
                 <div class="modal-footer">
                     ${actionButtons}
@@ -254,7 +264,7 @@ function createConfirmModal(message, onConfirm, onCancel) {
                     <h3 class="modal-title">Confirmar</h3>
                 </div>
                 <div class="confirm-content">
-                    <p>${message.replace(/\n/g, '<br>')}</p>
+                    <p>${escapeHtml(message).replace(/\n/g, '<br>')}</p>
                 </div>
                 <div class="modal-footer" style="display: flex; flex-direction: column; gap: 0.5rem;">
                     <button class="clear-btn" style="width: 100%; background-color: #4f46e5;" onclick="closeConfirmModal(true)">Aceptar</button>
@@ -282,7 +292,7 @@ function createListModal(config) {
             <div class="modal about-modal" onclick="event.stopPropagation()">
                 <div class="modal-header">
                     <div class="modal-header-top">
-                        <h3 class="modal-title">${config.title}</h3>
+                        <h3 class="modal-title">${escapeHtml(config.title)}</h3>
                         <button class="close-btn" onclick="closeFilterInputModal()">
                             ${getCloseButtonSVG()}
                         </button>
@@ -304,7 +314,7 @@ function createListModal(config) {
         <div class="modal about-modal" onclick="event.stopPropagation()">
             <div class="modal-header">
                 <div class="modal-header-top">
-                    <h3 class="modal-title">${config.title}</h3>
+                    <h3 class="modal-title">${escapeHtml(config.title)}</h3>
                     <button class="close-btn" onclick="closeFilterInputModal()">
                         ${getCloseButtonSVG()}
                     </button>
@@ -315,7 +325,7 @@ function createListModal(config) {
                     ${items.map((it, i) => `
                         <div class="filter-list-row">
                             <div class="filter-list-seat">
-                                <strong>${it.coach}</strong> – ${it.seat}
+                                <strong>${escapeHtml(it.coach)}</strong> – ${escapeHtml(it.seat)}
                                 ${it.extra ? `<div class="filter-extra">${escapeHtml(it.extra)}</div>` : ''}
                             </div>
                             <div class="filter-list-actions">
@@ -368,6 +378,7 @@ function showConfirmModal(message, onConfirm, onCancel) {
 Object.assign(window, {
     // Utilidades
     escapeHtml,
+    jsArg,
 
     // Funciones de cierre
     closeGenericModal,

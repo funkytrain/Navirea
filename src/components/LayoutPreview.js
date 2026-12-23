@@ -137,7 +137,7 @@ const LayoutPreview = {
             }
 
             // Otro string genérico
-            return `<button class="seat custom" disabled>${position}</button>`;
+            return `<button class="seat custom" disabled>${window.escapeHtml(position)}</button>`;
         }
 
         // Objeto desconocido
@@ -150,7 +150,7 @@ const LayoutPreview = {
      * @returns {string} HTML
      */
     renderSpace(section) {
-        const height = section.height || 80;
+        const height = Number(section.height) || 80;
         return `<div class="space" style="height: ${height}px"></div>`;
     },
 
@@ -161,7 +161,7 @@ const LayoutPreview = {
      * @returns {string} HTML
      */
     renderDoor(section, doorNumber) {
-        const height = section.height || 120;
+        const height = Number(section.height) || 120;
         return `
             <div class="door-space" style="height: ${height}px">
                 <button class="door-side door-left" disabled>
@@ -181,11 +181,11 @@ const LayoutPreview = {
      * @returns {string} HTML
      */
     renderPMRBathroom(section) {
-        const height = section.height || 100;
+        const height = Number(section.height) || 100;
         const label = section.label || 'BAÑO PMR';
         return `
             <button class="pmr-bathroom" style="height: ${height}px" disabled>
-                ${label}
+                ${window.escapeHtml(label)}
             </button>
         `;
     },

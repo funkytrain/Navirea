@@ -67,6 +67,47 @@ function validateTrainModel(trainModel, existingIds = []) {
 }
 
 /**
+ * Comprueba si un modelo tiene lo imprescindible para poder dibujarse.
+ * Más laxo que validateTrainModel: se aplica a modelos ya guardados.
+ * @param {Object} trainModel
+ * @returns {boolean}
+ */
+function isUsableTrainModel(trainModel) {
+    const isLayout = layout => Array.isArray(layout) && layout.every(section =>
+        section && typeof section === 'object' &&
+        (section.type !== 'seats' ||
+            (Array.isArray(section.positions) && section.positions.every(Array.isArray))));
+
+    return !!trainModel && Array.isArray(trainModel.coaches) && trainModel.coaches.length > 0 &&
+        trainModel.coaches.every(coach => {
+            if (!coach || !coach.id) return false;
+            if (!coach.variants) return isLayout(coach.layout);
+            const variants = Object.values(coach.variants);
+            return variants.length > 0 && variants.every(v => v && isLayout(v.layout));
+        });
+}
+
+/**
+ * Comprueba que los identificadores de coches, variantes y asientos sean texto
+ * simple. Un guion en el coche o la variante rompería las claves (C1-A-12).
+ * @param {Object} trainModel - Modelo que ya ha pasado validateTrainModel
+ * @returns {boolean}
+ */
+function hasSafeIds(trainModel) {
+    const unsafe = /[<>"'`&\\\u0000-\u001f]/;
+    const isPlainId = id => typeof id === 'string' && /^[\p{L}\p{N}_. ]{1,20}$/u.test(id);
+    const isCell = cell => cell === null || typeof cell === 'number' ||
+        (typeof cell === 'string' && cell.length <= 20 && !unsafe.test(cell));
+    const isLayout = layout => layout.every(section =>
+        !section.positions || section.positions.flat().every(isCell));
+
+    return trainModel.coaches.every(coach => isPlainId(coach.id) &&
+        (coach.variants
+            ? Object.entries(coach.variants).every(([key, v]) => isPlainId(key) && isLayout(v.layout))
+            : isLayout(coach.layout)));
+}
+
+/**
  * Valida un coche
  * @param {Object} coach - Coche a validar
  * @param {number} index - Índice del coche
@@ -373,6 +414,8 @@ function sanitizeAbbr(abbr) {
 window.ConfigValidator = {
     ValidationError,
     validateTrainModel,
+    isUsableTrainModel,
+    hasSafeIds,
     validateCoach,
     validateLayout,
     validateRoute,

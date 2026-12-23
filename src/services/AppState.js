@@ -11,7 +11,8 @@ const AppState = {
     // Campos que se incluyen en los snapshots de undo
     SNAPSHOT_FIELDS: [
         'seatData', 'incidents', 'trainNumber', 'currentStop',
-        'serviceNotes', 'importantStop', 'importantStop2'
+        'serviceNotes', 'coachNotes', 'trainDirection',
+        'importantStop', 'importantStop2'
     ],
 
     _renderer: null,
@@ -47,6 +48,11 @@ const AppState = {
                 ? JSON.parse(JSON.stringify(val))
                 : val;
         }
+        // Series con variantes: las keys de los asientos llevan la variante, así
+        // que restaurar unos sin la otra los dejaría invisibles
+        if (window.trainHasVariants && window.trainHasVariants(s.selectedTrain)) {
+            snap[`coach${s.selectedTrain}Variants`] = { ...window.getCoachVariants(s.selectedTrain) };
+        }
         return snap;
     },
 
@@ -60,6 +66,8 @@ const AppState = {
         for (const field of this.SNAPSHOT_FIELDS) {
             if (field in snap) s[field] = snap[field];
         }
+        const variantsField = `coach${s.selectedTrain}Variants`;
+        if (variantsField in snap) s[variantsField] = snap[variantsField];
     },
 
     /**

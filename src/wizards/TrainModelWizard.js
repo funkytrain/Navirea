@@ -302,7 +302,7 @@ const TrainModelWizard = {
                 </label>
                 <select id="base-model-select" class="form-input">
                     <option value="">— Ninguno —</option>
-                    ${existingModels.map(m => `<option value="${m.id}">${m.name || m.id}</option>`).join('')}
+                    ${existingModels.map(m => `<option value="${window.escapeHtml(m.id)}">${window.escapeHtml(m.name || m.id)}</option>`).join('')}
                 </select>
                 <small class="form-help">Se copiarán sus coches y podrás ajustarlos después</small>
             `;
@@ -340,7 +340,7 @@ const TrainModelWizard = {
                 id="model-name"
                 class="form-input"
                 placeholder="Ej: Tren Regional 3 Coches"
-                value="${data.modelName || ''}"
+                value="${window.escapeHtml(data.modelName)}"
             />
             <small class="form-help">Nombre descriptivo para identificar este modelo</small>
         `;
@@ -361,7 +361,7 @@ const TrainModelWizard = {
                 class="form-input"
                 rows="3"
                 placeholder="Ej: Modelo para trayectos cortos con 3 coches"
-            >${data.modelDescription || ''}</textarea>
+            >${window.escapeHtml(data.modelDescription)}</textarea>
             <small class="form-help">Información adicional sobre este modelo</small>
         `;
         container.appendChild(descGroup);
@@ -520,7 +520,7 @@ const TrainModelWizard = {
                         class="form-input coach-name-input"
                         data-index="${index}"
                         placeholder="Nombre del coche"
-                        value="${coach.name || `Coche ${index + 1}`}"
+                        value="${window.escapeHtml(coach.name || `Coche ${index + 1}`)}"
                     />
                 `;
 
@@ -622,7 +622,7 @@ const TrainModelWizard = {
             <input type="text" class="form-input coach-rename" placeholder="Nombre del coche" aria-label="Nombre del coche" />
             <select id="coach-selector" class="form-input" hidden>
                 ${data.coaches.map((coach, index) => `
-                    <option value="${index}">${coach.name}</option>
+                    <option value="${index}">${window.escapeHtml(coach.name)}</option>
                 `).join('')}
             </select>
         `;
@@ -707,7 +707,7 @@ const TrainModelWizard = {
         const sourceSelect = toolbar.querySelector('.qa-source');
         const fillSources = () => {
             sourceSelect.innerHTML = data.coaches
-                .map((c, i) => i === currentCoachIndex ? '' : `<option value="${i}">${c.name}</option>`)
+                .map((c, i) => i === currentCoachIndex ? '' : `<option value="${i}">${window.escapeHtml(c.name)}</option>`)
                 .join('');
             sourceSelect.style.display = data.coaches.length < 2 ? 'none' : '';
             toolbar.querySelector('.qa-copy-from').disabled = data.coaches.length < 2;
@@ -764,7 +764,7 @@ const TrainModelWizard = {
 
         const syncSelectorOptions = () => {
             selector.innerHTML = data.coaches
-                .map((c, i) => `<option value="${i}">${c.name}</option>`).join('');
+                .map((c, i) => `<option value="${i}">${window.escapeHtml(c.name)}</option>`).join('');
             selector.value = String(currentCoachIndex);
         };
 
@@ -960,18 +960,18 @@ const TrainModelWizard = {
             <h3 class="preview-section-title">Información del Modelo</h3>
             <div class="preview-info">
                 <div class="preview-info-item">
-                    <strong>Nombre:</strong> ${data.modelName}
+                    <strong>Nombre:</strong> ${window.escapeHtml(data.modelName)}
                 </div>
                 ${data.modelDescription ? `
                     <div class="preview-info-item">
-                        <strong>Descripción:</strong> ${data.modelDescription}
+                        <strong>Descripción:</strong> ${window.escapeHtml(data.modelDescription)}
                     </div>
                 ` : ''}
                 <div class="preview-info-item">
                     <strong>Número de Coches:</strong> ${data.coaches.length}
                 </div>
                 <div class="preview-info-item">
-                    <strong>ID:</strong> <code>${data.modelId}</code>
+                    <strong>ID:</strong> <code>${window.escapeHtml(data.modelId)}</code>
                 </div>
             </div>
         `;

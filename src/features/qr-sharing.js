@@ -51,18 +51,9 @@ export async function generateQRCode() {
     const getAllTrains = window.getAllTrains;
 
     const turnData = {
-        trainModel: state.selectedTrain,
-        seatData: state.seatData,
-        trainDirection: state.trainDirection,
-        serviceNotes: state.serviceNotes || "",
-        incidents: state.incidents || {},
-        trainNumber: state.trainNumber || null,
-        currentStop: state.currentStop || null,
+        ...window.TurnData.build(),
         exportDate: new Date().toISOString(),
-        trainName: getAllTrains()[state.selectedTrain].name,
-        ...(window.trainHasVariants() && {
-            [`coach${state.selectedTrain}Variants`]: window.getCoachVariants()
-        })
+        trainName: getAllTrains()[state.selectedTrain].name
     };
 
     const modal = `
@@ -347,11 +338,6 @@ async function startQRScanning() {
  * Si no, intenta descomprimir con LZ-String.
  */
 async function processQRData(dataStr) {
-    const state = window.state;
-    const getAllTrains = window.getAllTrains;
-    const saveData = window.saveData;
-    const render = () => window.AppState.notify();
-
     try {
         let turnData;
         const isJsonbinId = /^[a-f0-9]{24}$/i.test(dataStr.trim());
@@ -369,62 +355,25 @@ async function processQRData(dataStr) {
             if (!decompressed) throw new Error('No se pudo descomprimir el código QR');
             turnData = JSON.parse(decompressed);
         }
-        const allTrains = getAllTrains();
 
-        if (!turnData.trainModel || !allTrains[turnData.trainModel]) {
+        // El QR es contenido ajeno: solo se usa la versión saneada
+        let turn;
+        try {
+            turn = window.TurnData.sanitize(turnData);
+        } catch (e) {
+            console.error('QR turn rejected:', e);
             alert('❌ Código QR no válido o modelo de tren no reconocido');
             return;
         }
 
-        const trainName = turnData.trainName || turnData.trainModel;
-        const exportDate = turnData.exportDate ?
-            new Date(turnData.exportDate).toLocaleString('es-ES') :
-            'desconocida';
-
         if (confirm(
             `¿Importar turno escaneado?\n\n` +
-            `Tren: ${trainName}\n` +
-            `Fecha: ${exportDate}\n` +
-            `Asientos: ${Object.keys(turnData.seatData || {}).length}\n\n` +
+            `Tren: ${turn.trainName}\n` +
+            `Fecha: ${turn.exportDate ? turn.exportDate.toLocaleString('es-ES') : 'desconocida'}\n` +
+            `Asientos: ${Object.keys(turn.seatData).length}\n\n` +
             `Esto reemplazará los datos actuales.`
         )) {
-            // Cerrar el tren actual en el historial de jornada antes de reemplazar el state
-            if (typeof closeCurrentShiftEntry === 'function') closeCurrentShiftEntry();
-
-            if (state.selectedTrain !== turnData.trainModel) {
-                state.selectedTrain = turnData.trainModel;
-                state.selectedCoach = allTrains[turnData.trainModel].coaches[0].id;
-                localStorage.setItem('selectedTrain', turnData.trainModel);
-            }
-
-            state.seatData = turnData.seatData || {};
-            state.trainDirection = turnData.trainDirection || {};
-            state.serviceNotes = turnData.serviceNotes || "";
-            state.incidents = turnData.incidents || {};
-
-            if (turnData.trainNumber) {
-                state.trainNumber = turnData.trainNumber;
-                localStorage.setItem('trainNumber', turnData.trainNumber);
-            }
-
-            if (turnData.currentStop) {
-                state.currentStop = turnData.currentStop;
-                localStorage.setItem('currentStop', turnData.currentStop);
-            }
-
-            const importedVariants = turnData[`coach${turnData.trainModel}Variants`];
-            if (importedVariants) {
-                window.setCoachVariants(turnData.trainModel, importedVariants);
-                window.saveCoachVariants(turnData.trainModel);
-            }
-            window.migrateSeatKeysToVariants(turnData.trainModel);
-
-            saveData();
-
-            // Registrar inicio del tren importado en el historial de jornada
-            if (typeof initShiftEntry === 'function') initShiftEntry();
-
-            render();
+            window.TurnData.apply(turn);
             alert('✅ Turno importado correctamente desde QR');
         }
 

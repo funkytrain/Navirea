@@ -47,7 +47,7 @@ function generateHeaderTemplate(config) {
     </svg>
 <div class="header-title-group">
     <button class="title train-selector-btn" onclick="toggleTrainSelector()">
-        <span class="train-name">${trainName}</span>
+        <span class="train-name">${window.escapeHtml(trainName)}</span>
         ${trainIsCustom ? '<span class="custom-badge" style="margin-left: 0.4rem;">CUSTOM</span>' : ''}
         <span class="train-occupancy-badge ${occupancyClass}">${occupancyPercentage}%</span>
         <span class="train-selector-arrow">▼</span>
@@ -110,7 +110,7 @@ ${trainNumber ? `
     ` : ''}
     ${trainNumber ? `
         <button class="train-number-display" onclick="showTrainNumberPrompt()">
-            Nº ${trainNumber}
+            Nº ${window.escapeHtml(trainNumber)}
         </button>
         <!-- Retraso en tiempo real. Oculto si no hay datos: un hueco en
              silencio es mejor que un aviso que el interventor no puede usar.
@@ -122,8 +122,8 @@ ${trainNumber ? `
             onclick="event.stopPropagation(); openRealtimePanel();"
             title="${realtime && realtime.status === 'stale'
                 ? `Sin posición desde hace ${Math.round(realtime.ageSeconds / 60)} min`
-                : (realtime && realtime.nextStation ? `Próxima: ${realtime.nextStation}` : 'Información en tiempo real')}"
-        >${realtime ? (realtime.status === 'stale' ? '⏱ ' : '') + realtime.delayLabel : ''}</button>
+                : (realtime && realtime.nextStation ? `Próxima: ${window.escapeHtml(realtime.nextStation)}` : 'Información en tiempo real')}"
+        >${realtime ? (realtime.status === 'stale' ? '⏱ ' : '') + window.escapeHtml(realtime.delayLabel) : ''}</button>
         <button class="important-stop-config-btn" onclick="event.stopPropagation(); openImportantStopSelector();" title="Configurar parada importante">
             ⚙️
         </button>
@@ -141,8 +141,8 @@ ${trainNumber ? `
                                 <input
                                     type="text"
                                     class="current-stop-input"
-                                    placeholder="${currentStop || 'Seleccionar...'}"
-                                    value="${currentStopSearch}"
+                                    placeholder="${window.escapeHtml(currentStop || 'Seleccionar...')}"
+                                    value="${window.escapeHtml(currentStopSearch)}"
                                     oninput="updateCurrentStopSearch(this.value)"
                                     onfocus="this.select()"
                                 />
@@ -498,16 +498,16 @@ function generateServiceNotesModal(notes, coachNotes, coaches) {
     coaches = coaches || [];
 
     const coachTabs = coaches.map(c =>
-        `<button class="notes-tab" onclick="switchNotesTab('${c.id}', this)">${c.id}</button>`
+        `<button class="notes-tab" data-tab="${window.escapeHtml(c.id)}" onclick="switchNotesTab(this.dataset.tab, this)">${window.escapeHtml(c.id)}</button>`
     ).join('');
 
     const coachPanels = coaches.map(c => `
-        <div class="notes-tab-content hidden" id="notes-tab-${c.id}">
+        <div class="notes-tab-content hidden" id="notes-tab-${window.escapeHtml(c.id)}">
             <textarea
                 class="service-notes-textarea"
-                placeholder="Notas del coche ${c.id}..."
-                oninput="updateCoachNote('${c.id}', this.value)"
-            >${coachNotes[c.id] || ''}</textarea>
+                placeholder="Notas del coche ${window.escapeHtml(c.id)}..."
+                oninput="updateCoachNote(${window.jsArg(c.id)}, this.value)"
+            >${window.escapeHtml(coachNotes[c.id])}</textarea>
         </div>
     `).join('');
 
@@ -526,7 +526,7 @@ function generateServiceNotesModal(notes, coachNotes, coaches) {
                     </div>
                 </div>
                 <div class="notes-tabs">
-                    <button class="notes-tab active" onclick="switchNotesTab('service', this)">Servicio</button>
+                    <button class="notes-tab active" data-tab="service" onclick="switchNotesTab(this.dataset.tab, this)">Servicio</button>
                     ${coachTabs}
                 </div>
                 <div class="about-content">
@@ -536,7 +536,7 @@ function generateServiceNotesModal(notes, coachNotes, coaches) {
                             class="service-notes-textarea"
                             placeholder="Escribe aquí tus notas sobre el servicio..."
                             oninput="updateServiceNotes(this.value)"
-                        >${notes || ""}</textarea>
+                        >${window.escapeHtml(notes)}</textarea>
                     </div>
                     ${coachPanels}
                 </div>

@@ -175,7 +175,7 @@ function processConfigQRData(dataStr) {
  * @param {Object} config - Configuración a importar
  */
 function showImportConfirmation(config) {
-    const summary = config.data;
+    const summary = config?.data || {};
     const modelCount = summary.trainModels?.length || 0;
     const routeCount = summary.routes?.length || 0;
     const stopCount = summary.stops?.length || 0;
@@ -197,7 +197,10 @@ function showImportConfirmation(config) {
                 `Importado:\n` +
                 `   • ${result.imported.trainModels} modelos\n` +
                 `   • ${result.imported.routes} rutas\n` +
-                `   • ${result.imported.stops} paradas`
+                `   • ${result.imported.stops} paradas` +
+                (result.skipped.length
+                    ? `\n\n⚠️ No importados (${result.skipped.length}):\n${result.skipped.slice(0, 5).join('\n')}`
+                    : '')
             );
 
             if (window.currentConfigManagerUI) {

@@ -27,7 +27,7 @@ function openRealtimePanel() {
     const speed = rt.speedKmh !== null ? `~${rt.speedKmh} km/h` : '—';
 
     const nextArrival = rt.nextArrival
-        ? `${rt.nextArrival}${rt.delay > 0 ? ` <span class="rt-delta">+${rt.delay}</span>` : ''}`
+        ? `${window.escapeHtml(rt.nextArrival)}${rt.delay > 0 ? ` <span class="rt-delta">+${rt.delay}</span>` : ''}`
         : '—';
 
     const suggestionBlock = buildMaterialBlock(rt);
@@ -57,14 +57,14 @@ function openRealtimePanel() {
                 </div>
 
                 <div class="rt-body">
-                    ${row('Retraso', `<span class="rt-pill ${rt.delayClass}">${rt.delayLabel}</span>`)}
+                    ${row('Retraso', `<span class="rt-pill ${rt.delayClass}">${window.escapeHtml(rt.delayLabel)}</span>`)}
                     ${row('Velocidad', speed)}
                     ${rt.currentStation
                         ? row('Detenido en', window.escapeHtml(rt.currentStation))
                         : ''}
-                    ${row('Próxima', rt.nextStation || '—')}
+                    ${row('Próxima', window.escapeHtml(rt.nextStation || '—'))}
                     ${row('Llegada est.', nextArrival)}
-                    ${row('Material', rt.material || '—')}
+                    ${row('Material', window.escapeHtml(rt.material || '—'))}
                     ${rt.accessible ? row('Accesible', 'Sí') : ''}
 
                     ${window.renderMaterialNotes?.(rt.material) || ''}
@@ -125,16 +125,16 @@ function buildMaterialBlock(rt) {
         if (!knownSeries) {
             return `
                 <div class="rt-suggestion rt-suggestion-info">
-                    <p>Material detectado: <strong>S-${rt.seriesId}</strong>.
+                    <p>Material detectado: <strong>S-${window.escapeHtml(rt.seriesId)}</strong>.
                     No hay plantilla para esta serie.</p>
                 </div>
             `;
         }
         return `
             <div class="rt-suggestion">
-                <p>Material detectado: <strong>S-${rt.seriesId}</strong>, distinto de la plantilla abierta.</p>
-                <button class="rt-suggestion-btn" onclick="applyRealtimeSeries('${rt.seriesId}')">
-                    Cambiar a S-${rt.seriesId}
+                <p>Material detectado: <strong>S-${window.escapeHtml(rt.seriesId)}</strong>, distinto de la plantilla abierta.</p>
+                <button class="rt-suggestion-btn" onclick="applyRealtimeSeries(${window.jsArg(rt.seriesId)})">
+                    Cambiar a S-${window.escapeHtml(rt.seriesId)}
                 </button>
             </div>
         `;
@@ -172,7 +172,7 @@ function buildMaterialBlock(rt) {
                 <div class="rt-suggestion">
                     <p>Unidad detectada: <strong>${window.escapeHtml(unit)}</strong>
                     <span class="rt-unit-detail">${window.escapeHtml(detalle)}</span></p>
-                    <button class="rt-suggestion-btn" onclick="applyRealtimeUnit('${window.escapeHtml(unit)}')">
+                    <button class="rt-suggestion-btn" onclick="applyRealtimeUnit(${window.jsArg(unit)})">
                         Cargar unidad ${window.escapeHtml(unit)}
                     </button>
                 </div>
@@ -186,7 +186,7 @@ function buildMaterialBlock(rt) {
     }
 
     // CASO 4 (sin unidades): la serie coincide
-    return `<p class="rt-match">S-${rt.seriesId} · coincide</p>`;
+    return `<p class="rt-match">S-${window.escapeHtml(rt.seriesId)} · coincide</p>`;
 }
 
 /** Antigüedad legible: "12 s", "4 min", "1 h 20 min". */
@@ -281,7 +281,7 @@ function openRouteView() {
             <div class="rv-row ${pasada ? 'rv-passed' : ''} ${actual ? 'rv-current' : ''}">
                 <span class="rv-mark">${marca}</span>
                 <span class="rv-name">${window.escapeHtml(name)}</span>
-                <span class="rv-time">${t && t.estimated ? t.estimated : '—'}</span>
+                <span class="rv-time">${t && t.estimated ? window.escapeHtml(t.estimated) : '—'}</span>
                 <span class="rv-dev ${devClass}">${
                     dev !== null ? (dev > 0 ? `+${dev}` : `−${Math.abs(dev)}`) : ''
                 }</span>

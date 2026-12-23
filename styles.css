@@ -2735,7 +2735,9 @@ body.dark-mode .units470-item {
     opacity: 0;
     transition: opacity 0.2s, transform 0.2s;
     pointer-events: none;
-    white-space: nowrap;
+    width: max-content;
+    max-width: 90vw;
+    text-align: center;
 }
 
 .toast-470.toast-470-visible {

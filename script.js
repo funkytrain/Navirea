@@ -2,6 +2,8 @@
 if (typeof pushUndo === 'undefined') { window.pushUndo = () => {}; }
 if (typeof clearUndoStack === 'undefined') { window.clearUndoStack = () => {}; }
 if (typeof undo === 'undefined') { window.undo = () => {}; }
+if (typeof undoIfLast === 'undefined') { window.undoIfLast = () => false; }
+if (typeof endUndoGroup === 'undefined') { window.endUndoGroup = () => {}; }
 
 // ============================================
 // CARGA DE DATOS DESDE JSON
@@ -493,7 +495,8 @@ function toggleFlag(coachId, seatNum, flagName) {
 
 function updateComment(coachId, seatNum, comment) {
     const key = getSeatKey(coachId, seatNum);
-    pushUndo(`Comentario en ${key}`);
+    // Agrupado: escribir un comentario es un solo paso, no uno por letra
+    pushUndo(`Comentario en ${key}`, `comentario:${key}`);
     if (!state.seatData[key]) {
         state.seatData[key] = {};
     }
@@ -539,16 +542,9 @@ function deleteComment(coachId, seatNum) {
     restoreModalScrollPosition();
 }
 
-function focusEnlaceField(coachId, seatNum) {
-    const key = getSeatKey(coachId, seatNum);
-    if (!window._enlacePushDone) {
-        pushUndo(`Datos enlace en ${key}`);
-        window._enlacePushDone = true;
-    }
-}
-
 function updateEnlaceData(coachId, seatNum, field, value) {
     const key = getSeatKey(coachId, seatNum);
+    pushUndo(`Datos enlace en ${key}`, `enlace:${key}`);
     if (!state.seatData[key]) state.seatData[key] = {};
     if (!state.seatData[key].enlaceData) state.seatData[key].enlaceData = {};
     if (value.trim() === '') {
@@ -562,6 +558,7 @@ function updateEnlaceData(coachId, seatNum, field, value) {
 
 function clearEnlaceData(coachId, seatNum) {
     const key = getSeatKey(coachId, seatNum);
+    pushUndo(`Borrar datos enlace en ${key}`);
     if (state.seatData[key]) {
         delete state.seatData[key].enlaceData;
     }
@@ -575,6 +572,8 @@ function toggleDirection(coachId) {
     // Obtener dirección actual del coche seleccionado
     const current = state.trainDirection[coachId] || "up";
     const newDirection = current === "up" ? "down" : "up";
+
+    pushUndo('Dirección del tren');
 
     // Aplicar la misma dirección a TODOS los coches del tren actual
     const currentTrain = trainModels[state.selectedTrain];
@@ -677,6 +676,18 @@ function selectTrain(trainId) {
             }
         }
 
+        // El resto de lo guardado para este modelo: hay que leerlo antes de saveData(),
+        // que si no lo sobrescribiría vacío
+        try {
+            state.incidents = JSON.parse(localStorage.getItem(`train${trainId}Incidents`)) || {};
+            state.coachNotes = JSON.parse(localStorage.getItem(`train${trainId}CoachNotes`)) || {};
+        } catch (e) {
+            console.error("Error loading incidents or notes");
+        }
+        // Las notas son de la plantilla que se deja (lo avisa la confirmación). El número
+        // de tren y la parada actual son del servicio: se conservan.
+        state.serviceNotes = localStorage.getItem(`train${trainId}ServiceNotes`) || "";
+
         // Series con variantes: recuperar la variante de cada coche
         if (trainHasVariants(trainId)) {
             let savedVariants = null;
@@ -688,9 +699,11 @@ function selectTrain(trainId) {
             setCoachVariants(trainId, savedVariants || {});
 
             // Datos guardados antes de que la serie tuviera variantes
-            if (migrateSeatKeysToVariants(trainId)) saveData();
+            migrateSeatKeysToVariants(trainId);
         }
 
+        // Sin esto, al recargar se perdían el número de tren y la parada actual
+        saveData();
         render();
     }
     // Registrar inicio del nuevo modelo en el historial de jornada
@@ -801,6 +814,7 @@ function openImportantStopSelector() {
 }
 
 function setImportantStop(stopName, slot) {
+    pushUndo('Parada importante');
     if (slot === 2) {
         state.importantStop2 = stopName;
     } else {
@@ -981,6 +995,8 @@ function showTrainNumberPrompt() {
         confirmMessage += '¿Continuar?';
 
         if (!confirm(confirmMessage)) return;
+
+        pushUndo(`Cambiar número de tren → ${trimmed}`);
 
         // Cerrar el tren actual en el historial de jornada antes de borrar el state
         if (typeof closeCurrentShiftEntry === 'function') closeCurrentShiftEntry();
@@ -1615,7 +1631,7 @@ function closeAbout(event) {
 }
 
 function openServiceNotes() {
-    pushUndo('Editar notas del servicio');
+    endUndoGroup();
     resetCoachDoubleTap();
 
     const coaches = trainModels[state.selectedTrain] ? trainModels[state.selectedTrain].coaches : [];
@@ -1632,6 +1648,7 @@ function openServiceNotes() {
 }
 
 function updateCoachNote(coachId, value) {
+    pushUndo(`Notas del coche ${coachId}`, `notas:${coachId}`);
     if (!state.coachNotes) state.coachNotes = {};
     state.coachNotes[coachId] = value;
     saveData();
@@ -1659,7 +1676,7 @@ function _updateClearNoteBtn(tabId) {
 function clearActiveNote() {
     const activeTab = document.querySelector('.notes-tab.active');
     if (!activeTab) return;
-    const tabId = activeTab.getAttribute('onclick').match(/'([^']+)'/)?.[1];
+    const tabId = activeTab.dataset.tab;
     if (!tabId) return;
 
     if (tabId === 'service') {
@@ -1698,6 +1715,7 @@ function updateNotesBadge() {
 }
 
 function updateServiceNotes(value) {
+    pushUndo('Notas del servicio', 'notas');
     state.serviceNotes = value;
     saveData();
     updateNotesBadge();
@@ -1739,19 +1757,9 @@ function closeServiceNotes(event) {
 
 function exportTurn() {
     const turnData = {
-        trainModel: state.selectedTrain,
-        seatData: state.seatData,
-        trainDirection: state.trainDirection,
-        serviceNotes: state.serviceNotes || "",  // 👈 AÑADIR
-        incidents: state.incidents || {},        // 👈 AÑADIR
-        trainNumber: state.trainNumber || null,  // 👈 AÑADIR (útil para contexto)
-        currentStop: state.currentStop || null,  // 👈 AÑADIR (útil para contexto)
+        ...window.TurnData.build(),
         exportDate: new Date().toISOString(),
-        trainName: trainModels[state.selectedTrain].name,
-        // Series con variantes: incluir la de cada coche (coach470Variants, coach464Variants…)
-        ...(trainHasVariants() && {
-            [`coach${state.selectedTrain}Variants`]: getCoachVariants()
-        })
+        trainName: trainModels[state.selectedTrain].name
     };
 
     const dataStr = JSON.stringify(turnData, null, 2);
@@ -1791,31 +1799,31 @@ function importTurn() {
         const reader = new FileReader();
         reader.onload = (event) => {
             try {
-                const turnData = JSON.parse(event.target.result);
-
-                // Verificar que el archivo sea válido
-                if (!turnData.trainModel || !trainModels[turnData.trainModel]) {
-                    alert(
-                        "Archivo de turno no válido o modelo de tren no reconocido"
-                    );
+                let turn;
+                try {
+                    // El archivo es contenido ajeno: solo se usa la versión saneada
+                    turn = window.TurnData.sanitize(JSON.parse(event.target.result));
+                } catch (error) {
+                    console.error("Error importing turn:", error);
+                    alert("Archivo de turno no válido o modelo de tren no reconocido");
                     return;
                 }
 
                 // Preparar mensaje de confirmación con detalles
-                const trainName = turnData.trainName || turnData.trainModel;
-                const exportDate = turnData.exportDate ?
-                    new Date(turnData.exportDate).toLocaleString("es-ES") :
+                const exportDate = turn.exportDate ?
+                    turn.exportDate.toLocaleString("es-ES") :
                     "desconocida";
 
-                const trainNum = turnData.trainNumber ? `\nNúmero de tren: ${turnData.trainNumber}` : '';
-                const currentStop = turnData.currentStop ? `\nParada actual: ${turnData.currentStop}` : '';
-                const notesPreview = turnData.serviceNotes ? '\n✓ Incluye notas del servicio' : '';
-                const incidentsCount = turnData.incidents ? Object.keys(turnData.incidents).length : 0;
+                const trainNum = turn.trainNumber ? `\nNúmero de tren: ${turn.trainNumber}` : '';
+                const currentStop = turn.currentStop ? `\nParada actual: ${turn.currentStop}` : '';
+                const hasNotes = turn.serviceNotes || Object.keys(turn.coachNotes).length > 0;
+                const notesPreview = hasNotes ? '\n✓ Incluye notas' : '';
+                const incidentsCount = Object.keys(turn.incidents).length;
                 const incidentsPreview = incidentsCount > 0 ? `\n✓ Incluye ${incidentsCount} incidencia(s)` : '';
 
                 if (
                     confirm(
-                        `¿Importar turno del ${trainName}?` +
+                        `¿Importar turno del ${turn.trainName}?` +
                         `\nFecha de exportación: ${exportDate}` +
                         trainNum +
                         currentStop +
@@ -1824,60 +1832,7 @@ function importTurn() {
                         `\n\nEsto reemplazará los datos actuales de este tren.`
                     )
                 ) {
-                    // Cerrar el tren actual en el historial de jornada antes de reemplazar el state
-                    if (typeof closeCurrentShiftEntry === 'function') closeCurrentShiftEntry();
-
-                    // Cambiar al tren correcto si es necesario
-                    if (state.selectedTrain !== turnData.trainModel) {
-                        state.selectedTrain = turnData.trainModel;
-                        state.selectedCoach =
-                            trainModels[turnData.trainModel].coaches[0].id;
-                        localStorage.setItem(
-                            "selectedTrain",
-                            turnData.trainModel
-                        );
-                    }
-
-                    // Importar datos de asientos
-                    state.seatData = turnData.seatData || {};
-
-                    // Importar direcciones del tren
-                    state.trainDirection = turnData.trainDirection || {};
-
-                    // 🔴 NUEVO: Importar notas del servicio
-                    state.serviceNotes = turnData.serviceNotes || "";
-
-                    // 🔴 NUEVO: Importar incidencias
-                    state.incidents = turnData.incidents || {};
-
-                    // 🔴 NUEVO: Importar número de tren si existe
-                    if (turnData.trainNumber) {
-                        state.trainNumber = turnData.trainNumber;
-                    }
-
-                    // 🔴 NUEVO: Importar parada actual si existe
-                    if (turnData.currentStop) {
-                        state.currentStop = turnData.currentStop;
-                    }
-
-                    // Series con variantes: importar la de cada coche
-                    const importedVariants = turnData[`coach${turnData.trainModel}Variants`];
-                    if (importedVariants) {
-                        setCoachVariants(turnData.trainModel, importedVariants);
-                    }
-                    // Turnos exportados antes de que la serie tuviera variantes
-                    migrateSeatKeysToVariants(turnData.trainModel);
-
-                    // Guardar todo en localStorage usando función centralizada
-                    saveImportedData(turnData);
-                    if (window.clearUndoStack) clearUndoStack();
-
-                    // Registrar inicio del tren importado en el historial de jornada
-                    if (typeof initShiftEntry === 'function') initShiftEntry();
-
-                    // Recargar vista
-                    render();
-
+                    window.TurnData.apply(turn);
                     alert("Turno importado correctamente");
                 }
             } catch (error) {
@@ -1896,12 +1851,17 @@ function importTurn() {
 // Borrar todos los datos
 function clearAllData() {
     if (confirm("¿Seguro que quieres borrar todos los datos?")) {
+        pushUndo('Borrar todos los datos');
+
         // limpiar datos en memoria
         state.seatData = {};
         state.coachPositions = {};
         state.currentStop = null;
         state.serviceNotes = "";
         state.incidents = {};
+        state.coachNotes = {};
+        lastCopiedSeatData = null;
+        state.lastCopiedSeatData = null;
 
         // guardar en localStorage
         saveData();
@@ -2171,7 +2131,7 @@ function renderHeader() {
                     onpointerleave="train470LongPressEnd(event, false)"
                     oncontextmenu="return false;"
                 >
-                    ${train.name}
+                    ${escapeHtml(train.name)}
                     <span class="train-470-units-hint">Mantén para unidades</span>
                 </button>
             `;
@@ -2179,9 +2139,9 @@ function renderHeader() {
                 return `
                 <button
                     class="train-option ${state.selectedTrain === id ? "active" : ""}"
-                    onclick="selectTrain('${id}'); toggleTrainSelector();"
+                    onclick="selectTrain(${jsArg(id)}); toggleTrainSelector();"
                 >
-                    ${train.name}
+                    ${escapeHtml(train.name)}
                 </button>
             `;
             })
@@ -2195,9 +2155,9 @@ function renderHeader() {
             .map(([id, train]) => `
                 <button
                     class="train-option custom ${state.selectedTrain === id ? "active" : ""}"
-                    onclick="selectTrain('${id}'); toggleTrainSelector();"
+                    onclick="selectTrain(${jsArg(id)}); toggleTrainSelector();"
                 >
-                    ${train.name}
+                    ${escapeHtml(train.name)}
                     <span class="custom-badge">PERSONALIZADO</span>
                 </button>
             `)
@@ -2247,9 +2207,9 @@ function renderHeader() {
             return `
     <button
         class="coach-btn ${occClass} ${state.selectedCoach === coach.id ? "active" : ""}"
-        data-coach-id="${coach.id}"
+        data-coach-id="${escapeHtml(coach.id)}"
     >
-        ${coach.id}
+        ${escapeHtml(coach.id)}
     </button>`;
         })
         .join("");
@@ -2335,8 +2295,8 @@ function renderModal() {
                 <div class="modal-header">
                     <div class="modal-header-top">
                         <h3 class="modal-title">Asiento ${
-        state.selectedSeat.num
-    } - ${state.selectedSeat.coach}</h3>
+        escapeHtml(state.selectedSeat.num)
+    } - ${escapeHtml(state.selectedSeat.coach)}</h3>
                     </div>
                     ${
         state.seatData[key]?.historial && state.seatData[key].historial.length > 0
@@ -2374,7 +2334,7 @@ function renderModal() {
                             type="checkbox"
                             id="enlace-check"
                             ${state.seatData[key]?.enlace ? "checked" : ""}
-                            onchange="toggleFlag('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'enlace'); render();"
+                            onchange="toggleFlag(state.selectedSeat.coach, state.selectedSeat.num, 'enlace'); render();"
                         />
                         <label for="enlace-check">Enlace</label>
                     </div>
@@ -2390,28 +2350,28 @@ function renderModal() {
                                     <label>Nº tren enlace</label>
                                     <input type="text" inputmode="numeric" class="enlace-input" placeholder="Ej: 18021"
                                         value="${escapeHtml(ed.tren || '')}"
-                                        oninput="updateEnlaceData('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'tren', this.value)"
-                                        readonly onfocus="this.removeAttribute('readonly'); focusEnlaceField('${state.selectedSeat.coach}', '${state.selectedSeat.num}'); saveModalScrollPosition();"
+                                        oninput="updateEnlaceData(state.selectedSeat.coach, state.selectedSeat.num, 'tren', this.value)"
+                                        readonly onfocus="this.removeAttribute('readonly'); saveModalScrollPosition();"
                                     />
                                 </div>
                                 <div class="enlace-field">
                                     <label>Destino</label>
                                     <input type="text" class="enlace-input" placeholder="Ej: Madrid Atocha"
                                         value="${escapeHtml(ed.destino || '')}"
-                                        oninput="updateEnlaceData('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'destino', this.value)"
-                                        readonly onfocus="this.removeAttribute('readonly'); focusEnlaceField('${state.selectedSeat.coach}', '${state.selectedSeat.num}'); saveModalScrollPosition();"
+                                        oninput="updateEnlaceData(state.selectedSeat.coach, state.selectedSeat.num, 'destino', this.value)"
+                                        readonly onfocus="this.removeAttribute('readonly'); saveModalScrollPosition();"
                                     />
                                 </div>
                                 <div class="enlace-field">
                                     <label>Hora de salida</label>
                                     <input type="text" inputmode="numeric" class="enlace-input" placeholder="Ej: 14:35"
                                         value="${escapeHtml(ed.hora || '')}"
-                                        oninput="updateEnlaceData('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'hora', this.value)"
-                                        readonly onfocus="this.removeAttribute('readonly'); focusEnlaceField('${state.selectedSeat.coach}', '${state.selectedSeat.num}'); saveModalScrollPosition();"
+                                        oninput="updateEnlaceData(state.selectedSeat.coach, state.selectedSeat.num, 'hora', this.value)"
+                                        readonly onfocus="this.removeAttribute('readonly'); saveModalScrollPosition();"
                                     />
                                 </div>
                             </div>
-                            ${hasData ? `<button class="delete-comment-btn" onclick="clearEnlaceData('${state.selectedSeat.coach}', '${state.selectedSeat.num}')">Borrar datos enlace</button>` : ''}
+                            ${hasData ? `<button class="delete-comment-btn" onclick="clearEnlaceData(state.selectedSeat.coach, state.selectedSeat.num)">Borrar datos enlace</button>` : ''}
                         </div>`;
               })()
             : ""
@@ -2421,7 +2381,7 @@ function renderModal() {
                             type="checkbox"
                             id="comentario-check"
                             ${state.seatData[key]?.comentarioFlag ? "checked" : ""}
-                            onchange="toggleFlag('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'comentarioFlag'); render();"
+                            onchange="toggleFlag(state.selectedSeat.coach, state.selectedSeat.num, 'comentarioFlag'); render();"
                         />
                         <label for="comentario-check">Comentario</label>
                     </div>
@@ -2433,10 +2393,10 @@ function renderModal() {
                                 class="comment-input"
                                 rows="3"
                                 placeholder="Escribe un comentario."
-                                oninput="saveModalScrollPosition(); updateComment('${state.selectedSeat.coach}', '${state.selectedSeat.num}', this.value)"
+                                oninput="saveModalScrollPosition(); updateComment(state.selectedSeat.coach, state.selectedSeat.num, this.value)"
                                 onfocus="saveModalScrollPosition()"
-                            >${state.seatData[key]?.comentario || ""}</textarea>
-                            <button class="delete-comment-btn" onclick="deleteComment('${state.selectedSeat.coach}', '${state.selectedSeat.num}')">
+                            >${escapeHtml(state.seatData[key]?.comentario)}</textarea>
+                            <button class="delete-comment-btn" onclick="deleteComment(state.selectedSeat.coach, state.selectedSeat.num)">
                                 Borrar comentario
                             </button>
                         </div>
@@ -2448,7 +2408,7 @@ function renderModal() {
                             type="checkbox"
                             id="seguir-check"
                             ${state.seatData[key]?.seguir ? "checked" : ""}
-                            onchange="toggleFlag('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'seguir'); render();"
+                            onchange="toggleFlag(state.selectedSeat.coach, state.selectedSeat.num, 'seguir'); render();"
                         />
                         <label for="seguir-check">Seguir por aquí</label>
                     </div>
@@ -2457,7 +2417,7 @@ function renderModal() {
                             type="checkbox"
                             id="pmr-check"
                             ${state.seatData[key]?.pmrFlag ? "checked" : ""}
-                            onchange="toggleFlag('${state.selectedSeat.coach}', '${state.selectedSeat.num}', 'pmrFlag'); render();"
+                            onchange="toggleFlag(state.selectedSeat.coach, state.selectedSeat.num, 'pmrFlag'); render();"
                         />
                         <label for="pmr-check">PMR</label>
                         ${
@@ -2466,7 +2426,7 @@ function renderModal() {
                         <select
                             class="pmr-select"
                             aria-label="Tipo de viajero PMR"
-                            onchange="updatePMRType('${state.selectedSeat.coach}', '${state.selectedSeat.num}', this.value); render();"
+                            onchange="updatePMRType(state.selectedSeat.coach, state.selectedSeat.num, this.value); render();"
                         >
                             <option value="" ${!state.seatData[key]?.pmrTipo ? "selected" : ""}>Selecciona tipo.</option>
                             ${(window.PMR_TYPES || [])
@@ -2483,7 +2443,7 @@ function renderModal() {
                         type="text"
                         class="search-input"
                         placeholder="Buscar parada."
-                        value="${state.searchQuery}"
+                        value="${escapeHtml(state.searchQuery)}"
                         oninput="updateSearch(this.value)"
                         readonly onfocus="this.removeAttribute('readonly')"
                     />
@@ -2544,6 +2504,13 @@ function render() {
         window.AppState.setRenderer(render);
     }
 
+    // El coche seleccionado debe existir en el modelo: los importados no siempre
+    // empiezan en "C1" y sin esto la app se quedaba en blanco
+    const coaches = trainModels[state.selectedTrain]?.coaches;
+    if (coaches?.length && !coaches.some(c => c.id === state.selectedCoach)) {
+        state.selectedCoach = coaches[0].id;
+    }
+
     // --- evitar flash en modo oscuro durante el render inicial ---
     const body = document.body;
     body.style.transition = "none";
@@ -2590,7 +2557,7 @@ function render() {
             <span>Fin trayecto</span>
         </div>
 <div class="direction-control">
-    <button class="direction-btn-bottom" onclick="toggleDirection('${state.selectedCoach}')" title="Cambiar dirección del tren">
+    <button class="direction-btn-bottom" onclick="toggleDirection(state.selectedCoach)" title="Cambiar dirección del tren">
         <div class="direction-icon">${state.trainDirection[state.selectedCoach] === 'down' ? '↓' : '↑'}</div>
         <div class="direction-label">Dirección del tren</div>
     </button>
@@ -2697,7 +2664,7 @@ function selectCoach(coachId) {
 function selectSeat(coach, num) {
     // Guardar scroll actual antes de abrir modal
     savedScrollPosition = window.scrollY || document.documentElement.scrollTop;
-    window._enlacePushDone = false;
+    endUndoGroup();
 
     // 🔴 NUEVO: Copiar TODA la información del asiento
     if (state.copyMode && lastCopiedSeatData) {
@@ -2706,6 +2673,7 @@ function selectSeat(coach, num) {
 
         // Solo aplicar si el asiento está vacío (sin parada activa)
         if (!seatInfo || !seatInfo.stop) {
+            pushUndo(`Pegar en ${key}`);
             // Copiar toda la información
             pasteCopiedSeat(key);
 
@@ -2728,6 +2696,23 @@ function selectSeat(coach, num) {
 // MOVIDO A src/utils/modal-helpers.js
 // Ver: setupModalListScrollGuards(), removeModalScrollGuards()
 // Ver: setupModalOverlayScrollBlock(), removeModalOverlayScrollBlock()
+
+/**
+ * "Deshacer" del aviso que sale al liberar un asiento con pulsación larga.
+ * Si desde entonces se ha hecho otra cosa, repone solo ese asiento.
+ */
+function restoreReleasedSeat(key, previousSeat, undoStep) {
+    const scrollPosition = window.scrollY || document.documentElement.scrollTop;
+    if (!undoIfLast(undoStep)) {
+        pushUndo(`Recuperar asiento ${key}`);
+        state.seatData[key] = previousSeat;
+        saveData();
+        render();
+    }
+    requestAnimationFrame(() => {
+        window.scrollTo(0, scrollPosition);
+    });
+}
 
 function handleSeatPress(coach, num, event) {
     const key = getSeatKey(coach, num);
@@ -2768,16 +2753,8 @@ function handleSeatPress(coach, num, event) {
             // 🔴 Long press: solo borrar si tiene parada ACTIVA
             if (hasActiveStop) {
                 // Guardar TODO lo que tenía el asiento antes de borrarlo
-                const previousData = {
-                    stop: seatInfo.stop ? seatInfo.stop.full : null,
-                    enlace: seatInfo.enlace || false,
-                    seguir: seatInfo.seguir || false,
-                    comentarioFlag: seatInfo.comentarioFlag || false,
-                    comentario: seatInfo.comentario || "",
-                    pmrFlag: seatInfo.pmrFlag || false,
-                    pmrTipo: seatInfo.pmrTipo || "",
-                    historial: seatInfo.historial ? [...seatInfo.historial] : []
-                };
+                const previousSeat = JSON.parse(JSON.stringify(seatInfo));
+                const undoStep = pushUndo(`Liberar asiento ${key}`);
 
                 // Añadir parada al historial solo si es anterior o igual a la parada actual del tren
                 if (seatInfo.stop && seatInfo.stop.full) {
@@ -2854,40 +2831,9 @@ function handleSeatPress(coach, num, event) {
                     window.scrollTo(0, scrollPosition);
                 });
 
-// Guardar datos completos para deshacer
-                state.undoData = {
-                    coach,
-                    num,
-                    data: previousData
-                };
-
                 showUndoBanner(
-                    `Parada eliminada: ${previousData.stop}`,
-                    () => {
-                        const undo = state.undoData;
-                        if (!undo) return;
-
-                        const key = getSeatKey(undo.coach, undo.num);
-
-                        // Restaurar COMPLETO
-                        state.seatData[key] = {
-                            stop: undo.data.stop
-                                ? stops.find(s => s.full === undo.data.stop)
-                                : null,
-                            enlace: undo.data.enlace,
-                            seguir: undo.data.seguir,
-                            comentarioFlag: undo.data.comentarioFlag,
-                            comentario: undo.data.comentario,
-                            pmrFlag: undo.data.pmrFlag,
-                            pmrTipo: undo.data.pmrTipo,
-                            historial: [...undo.data.historial]
-                        };
-
-                        saveData();
-                        render();
-
-                        state.undoData = null;
-                    }
+                    `Parada eliminada: ${previousSeat.stop.full}`,
+                    () => restoreReleasedSeat(key, previousSeat, undoStep)
                 );
             }
             else {
@@ -2904,15 +2850,8 @@ function handleSeatPress(coach, num, event) {
 
                 if (hasOnlyMetadata) {
                     // BORRAR checkboxes y comentarios
-                    const previousData = {
-                        enlace: seatInfo.enlace || false,
-                        seguir: seatInfo.seguir || false,
-                        comentarioFlag: seatInfo.comentarioFlag || false,
-                        comentario: seatInfo.comentario || "",
-                        pmrFlag: seatInfo.pmrFlag || false,
-                        pmrTipo: seatInfo.pmrTipo || "",
-                        historial: seatInfo.historial ? [...seatInfo.historial] : []
-                    };
+                    const previousSeat = JSON.parse(JSON.stringify(seatInfo));
+                    const undoStep = pushUndo(`Borrar información de ${key}`);
 
                     delete seatInfo.enlace;
                     delete seatInfo.seguir;
@@ -2938,30 +2877,7 @@ function handleSeatPress(coach, num, event) {
 
                     showUndoBanner(
                         `Información borrada del asiento ${num}`,
-                        () => {
-                            const key = getSeatKey(coach, num);
-                            if (!state.seatData[key]) {
-                                state.seatData[key] = {};
-                            }
-                            state.seatData[key].enlace = previousData.enlace;
-                            state.seatData[key].seguir = previousData.seguir;
-                            state.seatData[key].comentarioFlag = previousData.comentarioFlag;
-                            state.seatData[key].comentario = previousData.comentario;
-                            state.seatData[key].pmrFlag = previousData.pmrFlag;
-                            if (previousData.pmrTipo) {
-                                state.seatData[key].pmrTipo = previousData.pmrTipo;
-                            }
-                            if (previousData.historial && previousData.historial.length > 0) {
-                                state.seatData[key].historial = previousData.historial;
-                            }
-                            saveData();
-
-                            const scrollPos = window.scrollY || document.documentElement.scrollTop;
-                            render();
-                            requestAnimationFrame(() => {
-                                window.scrollTo(0, scrollPos);
-                            });
-                        }
+                        () => restoreReleasedSeat(key, previousSeat, undoStep)
                     );
 
                     // IMPORTANTE: Salir aquí para no continuar con asignar parada
@@ -2973,6 +2889,7 @@ function handleSeatPress(coach, num, event) {
                 // 🚫 Si el modo copiado rápido está activo → copiar toda la información
                 if (state.copyMode && lastCopiedSeatData) {
                     const key = getSeatKey(coach, num);
+                    pushUndo(`Pegar en ${key}`);
 
                     // Copiar toda la información
                     pasteCopiedSeat(key);
@@ -3122,6 +3039,7 @@ function assignQuickStop(coach, num, stopName, isCustomRoute) {
 
         // Asignar parada sin abrir modal
         const key = getSeatKey(coach, num);
+        pushUndo(`Asignar parada ${stopObj.abbr || stopObj.full} → ${key}`);
 
         if (!state.seatData[key]) {
             state.seatData[key] = {};
@@ -3207,6 +3125,7 @@ function handleSeatCancel() {
 
 function closeModal(event) {
     if (!event || event.target === event.currentTarget) {
+        endUndoGroup();
         unlockBodyScroll();
 
         state.selectedSeat = null;
@@ -3227,7 +3146,7 @@ function showUndoBanner(message, onUndo) {
     const banner = document.createElement('div');
     banner.className = 'undo-banner';
     banner.innerHTML = `
-        <span>${message}</span>
+        <span>${escapeHtml(message)}</span>
         <button class="undo-btn">Deshacer</button>
     `;
 
@@ -3596,7 +3515,7 @@ function showCoachStats(coachId) {
     popup.className = "coach-popup";
     popup.innerHTML = `
         <div class="coach-popup-content">
-            <strong>${coachId}</strong><br>
+            <strong>${escapeHtml(coachId)}</strong><br>
             Ocupados: ${occupied}<br>
             Libres: ${free}<br>
             Porcentaje: ${total > 0 ? Math.round((occupied / total) * 100) : 0}%
@@ -3627,7 +3546,7 @@ function showVariantSelector(coachId, buttonElement) {
     // Las opciones salen del JSON de la serie: cada coche tiene las suyas
     const variantButtons = Object.entries(coach.variants).map(([key, def]) => `
                 <button class="variant-option ${currentVariant === key ? 'active' : ''}"
-                        onclick="selectCoachVariant('${coachId}', '${key}')">
+                        onclick="selectCoachVariant(${jsArg(coachId)}, ${jsArg(key)})">
                     ${escapeHtml(def.name || `Variante ${key}`)}
                 </button>`).join('');
 
@@ -3639,7 +3558,7 @@ function showVariantSelector(coachId, buttonElement) {
             <div class="variant-selector-content">
                 <div class="variant-selector-title" style="display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem;">
                     <div>
-                        ${coachId} - Seleccionar variante
+                        ${escapeHtml(coachId)} - Seleccionar variante
                         <small style="display: block; font-size: 0.75rem; font-weight: normal; margin-top: 0.25rem; color: #6b7280;">
                             Elige una variante para continuar
                         </small>
@@ -4078,7 +3997,7 @@ function import470Units(input) {
     reader.readAsText(file);
 }
 
-function showToast(msg) {
+function showToast(msg, duration = 2000) {
     const existing = document.getElementById('toast-470');
     if (existing) existing.remove();
     const toast = document.createElement('div');
@@ -4090,7 +4009,7 @@ function showToast(msg) {
     setTimeout(() => {
         toast.classList.remove('toast-470-visible');
         setTimeout(() => toast.remove(), 300);
-    }, 2000);
+    }, duration);
 }
 
 // Resetear estado de doble tap
@@ -4219,7 +4138,7 @@ function openBackupsPanel() {
                 <div class="backup-info">
                     <strong>${dateStr} - ${timeStr}</strong>
                     <small>Asientos: ${seatCount} | Incidencias: ${incidentCount}</small>
-                    ${backup.trainNumber ? `<small>Tren: ${backup.trainNumber}</small>` : ''}
+                    ${backup.trainNumber ? `<small>Tren: ${escapeHtml(backup.trainNumber)}</small>` : ''}
                 </div>
                 <button class="backup-restore-btn" onclick="restoreBackup(${backups.length - 1 - index})">
                     Restaurar
@@ -4366,7 +4285,7 @@ Object.assign(window, {
 
     // Gestión de asientos
     clearSeat, clearAllData, updateSeat, updateSeatFromList,
-    toggleFlag, updateComment, deleteComment, focusEnlaceField,
+    toggleFlag, updateComment, deleteComment,
     handleSeatPress, handleSeatRelease, handleSeatCancel, handleSeatMove,
 
     // Modales principales
@@ -4444,15 +4363,6 @@ window.isDataLoaded = isDataLoaded;
 // MOVIDO A src/utils/modal-helpers.js
 // Ver: setupModalScrollBehavior()
 
-// Inicializar
-loadData();
-
-// Asignar número de tren por defecto si no existe
-if (!state.trainNumber) {
-    state.trainNumber = '0000';
-    localStorage.setItem('trainNumber', state.trainNumber);
-}
-
 // ============================================
 // PANTALLAS DE ESTACIÓN
 // ============================================
@@ -4486,7 +4396,14 @@ async function initializeApp() {
         }
 
         // 2. Cargar datos guardados en localStorage
+        // (una sola vez y con los modelos ya cargados: antes se leían también los
+        // datos del 463 por defecto y podían mezclarse con los del tren activo)
         loadData();
+
+        // Asignar número de tren por defecto si no existe
+        if (!state.trainNumber) {
+            state.trainNumber = '0000';
+        }
 
         // loadData() rellena state, pero el copiado rápido trabaja con la
         // variable de módulo: hay que sincronizarla o seguiría vacía tras

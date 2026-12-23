@@ -200,11 +200,11 @@ class ConfigurationManagerUI {
             <div class="config-item config-item-system">
                 <div class="config-item-icon">🚄</div>
                 <div class="config-item-info">
-                    <div class="config-item-name">${model.name}</div>
+                    <div class="config-item-name">${window.escapeHtml(model.name)}</div>
                     <div class="config-item-meta">${model.coaches.length} coches</div>
                 </div>
                 <div class="config-item-actions">
-                    <button class="config-action-btn config-action-delete" data-action="delete-system" data-type="model" data-id="${model.id}" title="Eliminar">
+                    <button class="config-action-btn config-action-delete" data-action="delete-system" data-type="model" data-id="${window.escapeHtml(model.id)}" title="Eliminar">
                         ✕
                     </button>
                 </div>
@@ -221,23 +221,25 @@ class ConfigurationManagerUI {
         }
 
         return models.map(model => `
-            <div class="config-item config-item-custom" data-model-id="${model.id}">
+            <div class="config-item config-item-custom" data-model-id="${window.escapeHtml(model.id)}">
                 <div class="config-item-icon">🚆</div>
                 <div class="config-item-info">
-                    <div class="config-item-name">${model.name}</div>
+                    <div class="config-item-name">${window.escapeHtml(model.name)}</div>
                     <div class="config-item-meta">
-                        ${model.coaches.length} coches •
+                        ${window.ConfigValidator.isUsableTrainModel(model)
+                            ? `${model.coaches.length} coches`
+                            : '⚠️ Incompleto: no se puede usar'} •
                         Creado ${this.formatDate(model.createdAt)}
                     </div>
                 </div>
                 <div class="config-item-actions">
-                    <button class="config-action-btn" data-action="edit" data-id="${model.id}" title="Editar">
+                    <button class="config-action-btn" data-action="edit" data-id="${window.escapeHtml(model.id)}" title="Editar">
                         ⚙️
                     </button>
-                    <button class="config-action-btn" data-action="duplicate" data-id="${model.id}" title="Duplicar">
+                    <button class="config-action-btn" data-action="duplicate" data-id="${window.escapeHtml(model.id)}" title="Duplicar">
                         📋
                     </button>
-                    <button class="config-action-btn config-action-delete" data-action="delete" data-id="${model.id}" title="Eliminar">
+                    <button class="config-action-btn config-action-delete" data-action="delete" data-id="${window.escapeHtml(model.id)}" title="Eliminar">
                         🗑️
                     </button>
                 </div>
@@ -297,13 +299,13 @@ class ConfigurationManagerUI {
             <div class="config-item config-item-system">
                 <div class="config-item-icon">🛤️</div>
                 <div class="config-item-info">
-                    <div class="config-item-name">Tren ${route.trainNumber}</div>
+                    <div class="config-item-name">Tren ${window.escapeHtml(route.trainNumber)}</div>
                     <div class="config-item-meta">
-                        ${route.stops[0]} → ${route.destination} (${route.stops.length} paradas)
+                        ${window.escapeHtml(route.stops[0])} → ${window.escapeHtml(route.destination)} (${route.stops.length} paradas)
                     </div>
                 </div>
                 <div class="config-item-actions">
-                    <button class="config-action-btn config-action-delete" data-action="delete-system" data-type="route" data-id="${route.trainNumber}" title="Eliminar">
+                    <button class="config-action-btn config-action-delete" data-action="delete-system" data-type="route" data-id="${window.escapeHtml(route.trainNumber)}" title="Eliminar">
                         ✕
                     </button>
                 </div>
@@ -320,23 +322,23 @@ class ConfigurationManagerUI {
         }
 
         return routes.map(route => `
-            <div class="config-item config-item-custom" data-route-id="${route.trainNumber}">
+            <div class="config-item config-item-custom" data-route-id="${window.escapeHtml(route.trainNumber)}">
                 <div class="config-item-icon">🚉</div>
                 <div class="config-item-info">
-                    <div class="config-item-name">Tren ${route.trainNumber}</div>
+                    <div class="config-item-name">Tren ${window.escapeHtml(route.trainNumber)}</div>
                     <div class="config-item-meta">
-                        ${route.stops[0]} → ${route.destination} (${route.stops.length} paradas) •
+                        ${window.escapeHtml(route.stops[0])} → ${window.escapeHtml(route.destination)} (${route.stops.length} paradas) •
                         Creado ${this.formatDate(route.createdAt)}
                     </div>
                 </div>
                 <div class="config-item-actions">
-                    <button class="config-action-btn" data-action="edit" data-id="${route.trainNumber}" title="Editar">
+                    <button class="config-action-btn" data-action="edit" data-id="${window.escapeHtml(route.trainNumber)}" title="Editar">
                         ⚙️
                     </button>
-                    <button class="config-action-btn" data-action="duplicate" data-id="${route.trainNumber}" title="Duplicar">
+                    <button class="config-action-btn" data-action="duplicate" data-id="${window.escapeHtml(route.trainNumber)}" title="Duplicar">
                         📋
                     </button>
-                    <button class="config-action-btn config-action-delete" data-action="delete" data-id="${route.trainNumber}" title="Eliminar">
+                    <button class="config-action-btn config-action-delete" data-action="delete" data-id="${window.escapeHtml(route.trainNumber)}" title="Eliminar">
                         🗑️
                     </button>
                 </div>
@@ -451,11 +453,11 @@ class ConfigurationManagerUI {
             <div class="config-item config-item-hidden">
                 <div class="config-item-icon">🚄</div>
                 <div class="config-item-info">
-                    <div class="config-item-name">${model.name}</div>
+                    <div class="config-item-name">${window.escapeHtml(model.name)}</div>
                     <div class="config-item-meta">${model.coaches.length} coches</div>
                 </div>
                 <div class="config-item-actions">
-                    <button class="config-action-btn config-action-restore" data-action="restore-model" data-id="${model.id}" title="Restaurar">
+                    <button class="config-action-btn config-action-restore" data-action="restore-model" data-id="${window.escapeHtml(model.id)}" title="Restaurar">
                         ♻️
                     </button>
                 </div>
@@ -475,13 +477,13 @@ class ConfigurationManagerUI {
             <div class="config-item config-item-hidden">
                 <div class="config-item-icon">🛤️</div>
                 <div class="config-item-info">
-                    <div class="config-item-name">Tren ${route.trainNumber}</div>
+                    <div class="config-item-name">Tren ${window.escapeHtml(route.trainNumber)}</div>
                     <div class="config-item-meta">
-                        ${route.stops[0]} → ${route.destination} (${route.stops.length} paradas)
+                        ${window.escapeHtml(route.stops[0])} → ${window.escapeHtml(route.destination)} (${route.stops.length} paradas)
                     </div>
                 </div>
                 <div class="config-item-actions">
-                    <button class="config-action-btn config-action-restore" data-action="restore-route" data-id="${route.trainNumber}" title="Restaurar">
+                    <button class="config-action-btn config-action-restore" data-action="restore-route" data-id="${window.escapeHtml(route.trainNumber)}" title="Restaurar">
                         ♻️
                     </button>
                 </div>
@@ -933,7 +935,10 @@ class ConfigurationManagerUI {
                         const message = `Importación completada:\n\n` +
                             `✓ ${summary.trainModels} modelos de tren\n` +
                             `✓ ${summary.routes} trayectos\n` +
-                            `✓ ${summary.stops} paradas`;
+                            `✓ ${summary.stops} paradas` +
+                            (result.skipped.length
+                                ? `\n\n⚠️ No importados (${result.skipped.length}):\n${result.skipped.slice(0, 5).join('\n')}`
+                                : '');
 
                         alert(message);
                     } else {

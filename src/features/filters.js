@@ -119,8 +119,8 @@ function updateStopFilterSuggestions(query) {
 
     if (query && suggestions.length > 0) {
         container.innerHTML = suggestions.slice(0, 5).map(stop => `
-            <button class="suggestion-item" onclick="selectStopForFilter('${stop}')">
-                ${stop}
+            <button class="suggestion-item" onclick="selectStopForFilter(${window.jsArg(stop)})">
+                ${window.escapeHtml(stop)}
             </button>
         `).join('');
         container.classList.remove('hidden');
@@ -222,8 +222,8 @@ function updateRouteFromSuggestions(query) {
 
     if (query && suggestions.length > 0) {
         container.innerHTML = suggestions.slice(0, 5).map(stop => `
-            <button class="suggestion-item" onclick="selectRouteFromStop('${stop}')">
-                ${stop}
+            <button class="suggestion-item" onclick="selectRouteFromStop(${window.jsArg(stop)})">
+                ${window.escapeHtml(stop)}
             </button>
         `).join('');
         container.classList.remove('hidden');
@@ -237,13 +237,13 @@ function selectRouteFromStop(fromStop) {
 
     const modal = window.createInputModalWithSuggestions({
         title: 'Filtrar por tramo recorrido',
-        extraContent: `<p style="margin-bottom: 1rem; color: #4f46e5; font-weight: 500;">Desde: ${fromStop}</p>`,
+        extraContent: `<p style="margin-bottom: 1rem; color: #4f46e5; font-weight: 500;">Desde: ${window.escapeHtml(fromStop)}</p>`,
         label: 'Introduce la parada final:',
         placeholder: 'Escribe para buscar...',
         inputId: 'route-to-input',
         suggestionsId: 'route-to-suggestions',
         oninput: 'updateRouteToSuggestions',
-        oninputArgs: `'${fromStop}'`
+        oninputArgs: window.jsArg(fromStop)
     });
 
     window.showModal(modal, () => {
@@ -263,8 +263,8 @@ function updateRouteToSuggestions(query, fromStop) {
 
     if (query && suggestions.length > 0) {
         container.innerHTML = suggestions.slice(0, 5).map(stop => `
-            <button class="suggestion-item" onclick="selectRouteToStop('${fromStop}', '${stop}')">
-                ${stop}
+            <button class="suggestion-item" onclick="selectRouteToStop(${window.jsArg(fromStop)}, ${window.jsArg(stop)})">
+                ${window.escapeHtml(stop)}
             </button>
         `).join('');
         container.classList.remove('hidden');
@@ -426,7 +426,7 @@ function showSeatFilterResults(seatInfo) {
         actions: [
             {
                 label: 'Mostrar',
-                onclick: `navigateToSeat('${coach}', '${seat}')`,
+                onclick: `navigateToSeat(${window.jsArg(coach)}, ${window.jsArg(seat)})`,
                 style: 'background-color: #4f46e5;'
             }
         ]

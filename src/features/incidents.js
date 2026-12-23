@@ -72,8 +72,8 @@ function openIncidentNote(coachId, elementId, elementType, elementLabel, fromPan
     const incident = window.state.incidents[key] || { type: elementType, broken: true, note: "" };
 
     const onSave = fromPanel
-        ? `window.Incidents.saveIncidentNoteFromPanel('${coachId}', '${elementId}', '${elementType}', '${key}')`
-        : `window.Incidents.saveIncidentNote('${coachId}', '${elementId}', '${elementType}')`;
+        ? `window.Incidents.saveIncidentNoteFromPanel(${window.jsArg(coachId)}, ${window.jsArg(elementId)}, ${window.jsArg(elementType)}, ${window.jsArg(key)})`
+        : `window.Incidents.saveIncidentNote(${window.jsArg(coachId)}, ${window.jsArg(elementId)}, ${window.jsArg(elementType)})`;
 
     const onCancel = fromPanel
         ? `window.Incidents.closeIncidentNoteFromPanel()`
@@ -88,7 +88,7 @@ function openIncidentNote(coachId, elementId, elementType, elementLabel, fromPan
             <div class="modal about-modal incident-note-modal" onclick="event.stopPropagation()">
                 <div class="modal-header">
                     <div class="modal-header-top">
-                        <h3 class="modal-title">Nota: ${elementLabel}</h3>
+                        <h3 class="modal-title">Nota: ${window.escapeHtml(elementLabel)}</h3>
                         <button class="close-btn" onclick="${onCancel}">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                 <line x1="18" y1="6" x2="6" y2="18"/>
@@ -103,7 +103,7 @@ function openIncidentNote(coachId, elementId, elementType, elementLabel, fromPan
                         class="service-notes-textarea"
                         placeholder="Describe la incidencia..."
                         style="min-height: 150px;"
-                    >${incident.note || ""}</textarea>
+                    >${window.escapeHtml(incident.note)}</textarea>
                 </div>
                 <div class="modal-footer">
                     <button class="clear-btn" style="background-color: #4f46e5;"
@@ -219,18 +219,18 @@ function renderIncidentItemHTML(key, data) {
     const elementId = skipVariant ? parts.slice(2).join('-') : parts.slice(1).join('-');
 
     const noteBtn = `<button class="incident-note-btn" title="${data.note ? 'Editar nota' : 'Añadir nota'}"
-        onclick="window.Incidents.openIncidentNoteFromPanel('${coachId}', '${elementId}', '${data.type}', '${label.replace(/'/g, '\\\'')}')"
+        onclick="window.Incidents.openIncidentNoteFromPanel(${window.jsArg(coachId)}, ${window.jsArg(elementId)}, ${window.jsArg(data.type)}, ${window.jsArg(label)})"
         >${data.note ? '📝' : '✏️'}</button>`;
 
     return `
-        <div class="incident-item" data-key="${key}">
+        <div class="incident-item" data-key="${window.escapeHtml(key)}">
             <div class="incident-item-main">
-                <span>${typeLabel} ${label}</span>
-                ${data.note ? `<small class="incident-note-preview">${data.note}</small>` : ''}
+                <span>${typeLabel} ${window.escapeHtml(label)}</span>
+                ${data.note ? `<small class="incident-note-preview">${window.escapeHtml(data.note)}</small>` : ''}
             </div>
             <div class="incident-item-actions">
                 ${noteBtn}
-                <button class="incident-remove-btn" onclick="window.Incidents.removeIncident('${key}')">×</button>
+                <button class="incident-remove-btn" onclick="window.Incidents.removeIncident(${window.jsArg(key)})">×</button>
             </div>
         </div>
     `;
@@ -253,7 +253,7 @@ function buildIncidentsPanelHTML() {
 
     let html = '';
     Object.keys(byCoach).sort().forEach(coachId => {
-        html += `<div class="incidents-group"><h4 style="margin: 0.5rem 0; font-weight: 600;">${coachId}</h4>`;
+        html += `<div class="incidents-group"><h4 style="margin: 0.5rem 0; font-weight: 600;">${window.escapeHtml(coachId)}</h4>`;
         byCoach[coachId].forEach(({ key, data }) => {
             html += renderIncidentItemHTML(key, data);
         });
@@ -381,6 +381,7 @@ function closeIncidentsPanel(event) {
  * @param {string} key - Clave de la incidencia
  */
 function removeIncident(key) {
+    if (window.pushUndo) window.pushUndo('Quitar incidencia');
     delete window.state.incidents[key];
     window.saveData();
 
@@ -399,6 +400,7 @@ function removeIncident(key) {
  */
 function clearAllIncidents() {
     if (confirm('¿Seguro que quieres borrar todas las incidencias?')) {
+        if (window.pushUndo) window.pushUndo('Borrar todas las incidencias');
         window.state.incidents = {};
         window.saveData();
         closeIncidentsPanel();

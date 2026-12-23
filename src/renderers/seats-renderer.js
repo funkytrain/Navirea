@@ -8,7 +8,7 @@
  */
 function renderCabinaLabel(coachId, isFirst) {
     const label = window.getCabinaLabel(coachId);
-    return `<div class="cabina-label">${label}</div>`;
+    return `<div class="cabina-label">${window.escapeHtml(label)}</div>`;
 }
 
 /**
@@ -17,21 +17,22 @@ function renderCabinaLabel(coachId, isFirst) {
 function renderPMRBathroom(section, coachId) {
     const label = section.label || "BAÑO PMR";
     const pmrId = "PMR-WC";
+    const coachArg = window.jsArg(coachId);
     const pmrActive = window.Incidents.hasIncident(coachId, pmrId) ? 'incident-active' : '';
 
     return `
         <button class="pmr-bathroom ${pmrActive}"
-                style="height: ${section.height}px"
+                style="height: ${Number(section.height) || 0}px"
                 data-wc-id="${pmrId}"
-                onmousedown="handleDoorPress('${coachId}', '${pmrId}', 'wc', 'Baño PMR', event)"
+                onmousedown="handleDoorPress(${coachArg}, '${pmrId}', 'wc', 'Baño PMR', event)"
                 onmousemove="handleDoorMove(event)"
                 onmouseup="handleDoorRelease(event)"
                 onmouseleave="handleDoorCancel(event)"
-                ontouchstart="handleDoorPress('${coachId}', '${pmrId}', 'wc', 'Baño PMR', event)"
+                ontouchstart="handleDoorPress(${coachArg}, '${pmrId}', 'wc', 'Baño PMR', event)"
                 ontouchmove="handleDoorMove(event)"
                 ontouchend="handleDoorRelease(event)"
                 ontouchcancel="handleDoorCancel(event)">
-            ${label}
+            ${window.escapeHtml(label)}
         </button>
     `;
 }
@@ -42,6 +43,7 @@ function renderPMRBathroom(section, coachId) {
 function renderDoor(section, coachId, doorNumber) {
     const leftId = `D${doorNumber}-L`;
     const rightId = `D${doorNumber}-R`;
+    const coachArg = window.jsArg(coachId);
     const leftActive = window.Incidents.hasIncident(coachId, leftId) ? 'incident-active' : '';
     const rightActive = window.Incidents.hasIncident(coachId, rightId) ? 'incident-active' : '';
 
@@ -50,14 +52,14 @@ function renderDoor(section, coachId, doorNumber) {
     const rightLabel = `Puerta ${doorNumber} - ${window.getDoorSideText('R')}`;
 
     return `
-        <div class="door-space" style="height: ${section.height}px">
+        <div class="door-space" style="height: ${Number(section.height) || 0}px">
             <button class="door-side door-left ${leftActive}"
                     data-door-id="${leftId}"
-                    onmousedown="handleDoorPress('${coachId}', '${leftId}', 'door', '${leftLabel}', event)"
+                    onmousedown="handleDoorPress(${coachArg}, '${leftId}', 'door', '${leftLabel}', event)"
                     onmousemove="handleDoorMove(event)"
                     onmouseup="handleDoorRelease(event)"
                     onmouseleave="handleDoorCancel(event)"
-                    ontouchstart="handleDoorPress('${coachId}', '${leftId}', 'door', '${leftLabel}', event)"
+                    ontouchstart="handleDoorPress(${coachArg}, '${leftId}', 'door', '${leftLabel}', event)"
                     ontouchmove="handleDoorMove(event)"
                     ontouchend="handleDoorRelease(event)"
                     ontouchcancel="handleDoorCancel(event)">
@@ -66,11 +68,11 @@ function renderDoor(section, coachId, doorNumber) {
             <div class="door-center"></div>
             <button class="door-side door-right ${rightActive}"
                     data-door-id="${rightId}"
-                    onmousedown="handleDoorPress('${coachId}', '${rightId}', 'door', '${rightLabel}', event)"
+                    onmousedown="handleDoorPress(${coachArg}, '${rightId}', 'door', '${rightLabel}', event)"
                     onmousemove="handleDoorMove(event)"
                     onmouseup="handleDoorRelease(event)"
                     onmouseleave="handleDoorCancel(event)"
-                    ontouchstart="handleDoorPress('${coachId}', '${rightId}', 'door', '${rightLabel}', event)"
+                    ontouchstart="handleDoorPress(${coachArg}, '${rightId}', 'door', '${rightLabel}', event)"
                     ontouchmove="handleDoorMove(event)"
                     ontouchend="handleDoorRelease(event)"
                     ontouchcancel="handleDoorCancel(event)">
@@ -84,7 +86,7 @@ function renderDoor(section, coachId, doorNumber) {
  * Renderiza un espacio vacío (no puerta)
  */
 function renderSpace(section) {
-    return `<div class="space" style="height: ${section.height}px"></div>`;
+    return `<div class="space" style="height: ${Number(section.height) || 0}px"></div>`;
 }
 
 /**
@@ -107,16 +109,16 @@ function renderWC(seatNum, coachId, wcCounter) {
 
     return `
         <button class="seat special-wc ${wcActive}"
-                data-wc-id="${wcId}"
-                onmousedown="handleDoorPress('${coachId}', '${wcId}', 'wc', 'WC', event)"
+                data-wc-id="${window.escapeHtml(wcId)}"
+                onmousedown="handleDoorPress(${window.jsArg(coachId)}, ${window.jsArg(wcId)}, 'wc', 'WC', event)"
                 onmousemove="handleDoorMove(event)"
                 onmouseup="handleDoorRelease(event)"
                 onmouseleave="handleDoorCancel(event)"
-                ontouchstart="handleDoorPress('${coachId}', '${wcId}', 'wc', 'WC', event)"
+                ontouchstart="handleDoorPress(${window.jsArg(coachId)}, ${window.jsArg(wcId)}, 'wc', 'WC', event)"
                 ontouchmove="handleDoorMove(event)"
                 ontouchend="handleDoorRelease(event)"
                 ontouchcancel="handleDoorCancel(event)">
-            ${wcLabel}
+            ${window.escapeHtml(wcLabel)}
         </button>
     `;
 }
@@ -125,7 +127,7 @@ function renderWC(seatNum, coachId, wcCounter) {
  * Renderiza elementos especiales no clickeables (EQ, MIN, MESA)
  */
 function renderSpecialElement(seatNum) {
-    return `<div class="seat special-non-clickable">${seatNum}</div>`;
+    return `<div class="seat special-non-clickable">${window.escapeHtml(seatNum)}</div>`;
 }
 
 /**
@@ -207,12 +209,14 @@ function renderSeat(seatNum, coachId) {
 
     const { seatClass, seatStyle, isFinalStop, isFiltered } = calculateSeatStyles(key, seatInfo);
 
+    const seatArgs = `${window.jsArg(coachId)}, ${window.jsArg(seatNum)}`;
+
     const isPMR = String(seatNum).includes("PMR");
     const displayNum = isPMR ? String(seatNum).replace("PMR-", "") : seatNum;
 
-    let label = seatNum;
+    let label = window.escapeHtml(seatNum);
     if (seatInfo && seatInfo.stop) {
-        label = `${seatInfo.stop.abbr}<br><small style="font-size:0.6rem;">${displayNum}</small>`;
+        label = `${window.escapeHtml(seatInfo.stop.abbr)}<br><small style="font-size:0.6rem;">${window.escapeHtml(displayNum)}</small>`;
     }
 
     const pmrClass = isPMR ? "pmr-seat" : "";
@@ -224,13 +228,13 @@ function renderSeat(seatNum, coachId) {
     <button
         class="seat ${seatClass} ${pmrClass} ${finalStopClass} ${filterClass}"
         style="${seatStyle}"
-        onmousedown="handleSeatPress('${coachId}', '${seatNum}', event)"
-        onmousemove="handleSeatMove('${coachId}', '${seatNum}', event)"
-        onmouseup="handleSeatRelease('${coachId}', '${seatNum}', event)"
+        onmousedown="handleSeatPress(${seatArgs}, event)"
+        onmousemove="handleSeatMove(${seatArgs}, event)"
+        onmouseup="handleSeatRelease(${seatArgs}, event)"
         onmouseleave="handleSeatCancel()"
-        ontouchstart="handleSeatPress('${coachId}', '${seatNum}', event)"
-        ontouchmove="handleSeatMove('${coachId}', '${seatNum}', event)"
-        ontouchend="handleSeatRelease('${coachId}', '${seatNum}', event)"
+        ontouchstart="handleSeatPress(${seatArgs}, event)"
+        ontouchmove="handleSeatMove(${seatArgs}, event)"
+        ontouchend="handleSeatRelease(${seatArgs}, event)"
         ontouchcancel="handleSeatCancel()"
     >
         ${label}

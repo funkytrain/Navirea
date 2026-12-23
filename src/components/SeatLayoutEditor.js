@@ -396,7 +396,7 @@ const SeatLayoutEditor = {
             box.innerHTML = `
                 <div class="section-header">
                     <span class="drag-handle" title="Arrastra para reordenar">⠿</span>
-                    <span class="section-title">Sección «${section.type}» (no editable aquí)</span>
+                    <span class="section-title">Sección «${window.escapeHtml(section.type)}» (no editable aquí)</span>
                     <button class="section-delete-btn">🗑️</button>
                 </div>`;
             box.querySelector('.section-delete-btn').addEventListener('click', () => this.deleteSection(index));
@@ -481,7 +481,7 @@ const SeatLayoutEditor = {
             <div class="section-content">
                 <label>
                     Altura (px):
-                    <input type="number" class="space-height-input" value="${section.height}" min="20" max="500" />
+                    <input type="number" class="space-height-input" value="${Number(section.height) || 0}" min="20" max="500" />
                 </label>
             </div>
         `;
@@ -515,7 +515,7 @@ const SeatLayoutEditor = {
             <div class="section-content">
                 <label>
                     Altura (px):
-                    <input type="number" class="door-height-input" value="${section.height || 120}" min="80" max="300" />
+                    <input type="number" class="door-height-input" value="${Number(section.height) || 120}" min="80" max="300" />
                 </label>
             </div>
         `;
@@ -549,11 +549,11 @@ const SeatLayoutEditor = {
             <div class="section-content">
                 <label>
                     Altura (px):
-                    <input type="number" class="pmr-height-input" value="${section.height || 100}" min="80" max="300" />
+                    <input type="number" class="pmr-height-input" value="${Number(section.height) || 100}" min="80" max="300" />
                 </label>
                 <label>
                     Etiqueta:
-                    <input type="text" class="pmr-label-input" value="${section.label || 'BAÑO PMR'}" />
+                    <input type="text" class="pmr-label-input" value="${window.escapeHtml(section.label || 'BAÑO PMR')}" />
                 </label>
             </div>
         `;

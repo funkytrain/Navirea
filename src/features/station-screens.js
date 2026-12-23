@@ -179,9 +179,9 @@ export function updateScreenSearch(query) {
         const badge = station.source === 'adif' ? '<span style="font-size:10px; background:#3b82f6; color:white; padding:2px 6px; border-radius:4px; margin-left:8px;">ADIF</span>' : '';
 
         return `
-            <button class="stop-item" onclick="openStationScreen('${station.identifier.replace(/'/g, "\\'")}')">
+            <button class="stop-item" onclick="openStationScreen(${window.jsArg(station.identifier)})">
                 <span class="stop-name">
-                    ${station.name} ${badge}
+                    ${window.escapeHtml(station.name)} ${badge}
                 </span>
             </button>
         `;

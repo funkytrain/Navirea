@@ -1,4 +1,4 @@
-const CACHE_NAME = 'plantillatren-v8.31';
+const CACHE_NAME = 'plantillatren-v8.32';
 const urlsToCache = [
     '/',
     '/index.html',
@@ -35,6 +35,7 @@ const urlsToCache = [
     '/src/utils/data-loader.js',
     '/src/utils/dom.js',
     '/src/utils/modal-helpers.js',
+    '/src/utils/turn-data.js',
     // ---- features ----
     '/src/features/crew.js',
     // ---- tiempo real ----

@@ -232,13 +232,13 @@ function generateShiftSummaryModal(history) {
         const coachNotesHtml = entry.coachNotes
             ? Object.entries(entry.coachNotes)
                 .filter(([, v]) => v && v.trim())
-                .map(([k, v]) => `<div class="shift-summary-row"><span class="shift-summary-label">${k}:</span><span>${v.trim()}</span></div>`)
+                .map(([k, v]) => `<div class="shift-summary-row"><span class="shift-summary-label">${escapeHtml(k)}:</span><span>${escapeHtml(v.trim())}</span></div>`)
                 .join('')
             : '';
 
         return `
             <div class="shift-summary-section">
-                <h4>Tren ${i + 1} — ${entry.trainName} · Nº ${entry.trainNumber}</h4>
+                <h4>Tren ${i + 1} — ${escapeHtml(entry.trainName)} · Nº ${escapeHtml(entry.trainNumber)}</h4>
                 <div class="shift-summary-row">
                     <span class="shift-summary-label">Inicio:</span>
                     <span>${formatTime(entry.startTime)}</span>
@@ -257,19 +257,19 @@ function generateShiftSummaryModal(history) {
                 ${stopBreakdownHtml ? `
                     <div class="shift-summary-row">
                         <span class="shift-summary-label">Bajadas:</span>
-                        <span>${stopBreakdownHtml}</span>
+                        <span>${escapeHtml(stopBreakdownHtml)}</span>
                     </div>
                 ` : ''}
                 ${incidentsHtml ? `
                     <div class="shift-summary-row">
                         <span class="shift-summary-label">Incidencias:</span>
-                        <span>${incidentsHtml}</span>
+                        <span>${escapeHtml(incidentsHtml)}</span>
                     </div>
                 ` : ''}
                 ${entry.serviceNotes && entry.serviceNotes.trim() ? `
                     <div class="shift-summary-row">
                         <span class="shift-summary-label">Notas:</span>
-                        <span>${entry.serviceNotes.trim()}</span>
+                        <span>${escapeHtml(entry.serviceNotes.trim())}</span>
                     </div>
                 ` : ''}
                 ${coachNotesHtml}
@@ -404,19 +404,19 @@ function printShiftSummary() {
         const coachNotes = entry.coachNotes
             ? Object.entries(entry.coachNotes)
                 .filter(([, v]) => v && v.trim())
-                .map(([k, v]) => `<tr><td class="label">${k}</td><td>${v.trim()}</td></tr>`)
+                .map(([k, v]) => `<tr><td class="label">${escapeHtml(k)}</td><td>${escapeHtml(v.trim())}</td></tr>`)
                 .join('')
             : '';
 
         return `
             <div class="section">
-                <div class="section-title">Tren ${i + 1} — ${entry.trainName} · Nº ${entry.trainNumber}</div>
+                <div class="section-title">Tren ${i + 1} — ${escapeHtml(entry.trainName)} · Nº ${escapeHtml(entry.trainNumber)}</div>
                 <table>
                     <tr><td class="label">Inicio</td><td>${formatTime(entry.startTime)}${entry.endTime ? ` &nbsp;·&nbsp; Fin: ${formatTime(entry.endTime)} &nbsp;·&nbsp; ${formatDuration(entry.startTime, entry.endTime)}` : ' <em>(en curso)</em>'}</td></tr>
                     ${passengersChecked > 0 ? `<tr><td class="label">Viajeros</td><td>${passengersChecked} chequeados</td></tr>` : ''}
-                    ${stopBreakdown ? `<tr><td class="label">Bajadas</td><td>${stopBreakdown}</td></tr>` : ''}
-                    ${incidents ? `<tr><td class="label">Incidencias</td><td>${incidents}</td></tr>` : ''}
-                    ${entry.serviceNotes && entry.serviceNotes.trim() ? `<tr><td class="label">Notas servicio</td><td>${entry.serviceNotes.trim()}</td></tr>` : ''}
+                    ${stopBreakdown ? `<tr><td class="label">Bajadas</td><td>${escapeHtml(stopBreakdown)}</td></tr>` : ''}
+                    ${incidents ? `<tr><td class="label">Incidencias</td><td>${escapeHtml(incidents)}</td></tr>` : ''}
+                    ${entry.serviceNotes && entry.serviceNotes.trim() ? `<tr><td class="label">Notas servicio</td><td>${escapeHtml(entry.serviceNotes.trim())}</td></tr>` : ''}
                     ${coachNotes}
                 </table>
             </div>`;

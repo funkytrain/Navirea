@@ -94,19 +94,19 @@ function renderCrewModal() {
 
     function renderGroup(title, groupContacts, role) {
         const items = groupContacts.map(c => `
-            <div class="crew-contact-item" data-id="${c.id}">
+            <div class="crew-contact-item" data-id="${escapeHtml(c.id)}">
                 <div class="crew-contact-info">
                     <span class="crew-contact-name">${escapeHtml(c.name)}</span>
                     <span class="crew-contact-phone">${escapeHtml(c.phone)}</span>
                 </div>
                 <div class="crew-contact-actions">
-                    <button class="crew-btn crew-btn-call" onclick="callCrewMember('${escapeHtml(c.phone)}')" title="Llamar">
+                    <button class="crew-btn crew-btn-call" onclick="callCrewMember(${jsArg(c.phone)})" title="Llamar">
                         ${svgPhone}
                     </button>
-                    <button class="crew-btn crew-btn-edit" onclick="openEditCrewContact('${c.id}')" title="Editar">
+                    <button class="crew-btn crew-btn-edit" onclick="openEditCrewContact(${jsArg(c.id)})" title="Editar">
                         ${svgEdit}
                     </button>
-                    <button class="crew-btn crew-btn-delete" onclick="confirmDeleteCrewContact('${c.id}')" title="Eliminar">
+                    <button class="crew-btn crew-btn-delete" onclick="confirmDeleteCrewContact(${jsArg(c.id)})" title="Eliminar">
                         ${svgTrash}
                     </button>
                 </div>
@@ -214,7 +214,7 @@ function buildContactForm(contact, role) {
             </div>
             <div class="crew-form-btns">
                 <button class="crew-form-cancel" onclick="cancelCrewForm('${role}')">Cancelar</button>
-                <button class="crew-form-save" onclick="saveCrewForm('${role}', ${isEdit ? `'${contact.id}'` : 'null'})">
+                <button class="crew-form-save" onclick="saveCrewForm('${role}', ${isEdit ? jsArg(contact.id) : 'null'})">
                     ${isEdit ? 'Guardar cambios' : 'Añadir'}
                 </button>
             </div>
@@ -297,10 +297,11 @@ function importCrewContacts() {
                 const existingPhones = new Set(existing.map(c => c.phone.replace(/\s/g, '')));
                 let added = 0;
                 for (const c of data.contacts) {
-                    if (!c.name || !c.phone || !c.role) continue;
+                    if (!c || typeof c.name !== 'string' || typeof c.phone !== 'string') continue;
+                    if (!c.name || !c.phone || !Object.hasOwn(CREW_ROLES, c.role)) continue;
                     const normalizedPhone = c.phone.replace(/\s/g, '');
                     if (existingPhones.has(normalizedPhone)) continue;
-                    existing.push({ id: Date.now().toString() + Math.random(), name: c.name, phone: c.phone, role: c.role });
+                    existing.push({ id: Date.now().toString() + Math.random(), name: c.name.slice(0, 60), phone: c.phone.slice(0, 20), role: c.role });
                     existingPhones.add(normalizedPhone);
                     added++;
                 }

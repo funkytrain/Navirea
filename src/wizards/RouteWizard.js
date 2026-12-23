@@ -289,8 +289,8 @@ const RouteWizard = {
                         : '';
 
                     suggestion.innerHTML = `
-                        <span class="stop-full">${stop.full}</span>
-                        <span class="stop-abbr">${stop.abbr}</span>
+                        <span class="stop-full">${window.escapeHtml(stop.full)}</span>
+                        <span class="stop-abbr">${window.escapeHtml(stop.abbr)}</span>
                         ${badge}${screenBadge}
                     `;
                     suggestion.addEventListener('click', () => {
@@ -607,11 +607,11 @@ const RouteWizard = {
             <h3>Información de la Ruta</h3>
             <div class="preview-field">
                 <span class="preview-label">Número de Tren:</span>
-                <span class="preview-value">${data.trainNumber}</span>
+                <span class="preview-value">${window.escapeHtml(data.trainNumber)}</span>
             </div>
             <div class="preview-field">
                 <span class="preview-label">Destino Final:</span>
-                <span class="preview-value">${data.destination}</span>
+                <span class="preview-value">${window.escapeHtml(data.destination)}</span>
             </div>
             <div class="preview-field">
                 <span class="preview-label">Total de Paradas:</span>
