@@ -1,18 +1,22 @@
-window.addEventListener('load', () => {
+// La bienvenida tapa la app desde el primer momento (ver css/splash.css) y se
+// retira en cuanto script.js avisa de que ya está dibujada.
+(() => {
     const splash = document.getElementById('splash');
-    const app = document.getElementById('app');
+    if (!splash) return;
 
-    // arrancar la animación (fade+zoom in)
-    requestAnimationFrame(() => splash.classList.add('show'));
+    // Por si la app no llegara a arrancar: que no se quede tapada
+    const MAX_WAIT_MS = 6000;
+    const FADE_MS = 250; // igual que la transición de css/splash.css
 
-    // simula inicialización de la app y oculta el splash
-    setTimeout(() => {
-        splash.classList.remove('show'); // fade out
-        splash.style.transition = 'opacity 300ms ease';
-        setTimeout(() => {
-            splash.style.display = 'none';
-            app.classList.add('show');
-            app.removeAttribute('aria-hidden');
-        }, 300);
-    }, 1200); // duración total del splash visible (ajusta si hace falta)
-});
+    let hidden = false;
+    const hide = () => {
+        if (hidden) return;
+        hidden = true;
+        clearTimeout(timer);
+        splash.classList.add('splash--hidden');
+        setTimeout(() => splash.remove(), FADE_MS);
+    };
+
+    const timer = setTimeout(hide, MAX_WAIT_MS);
+    document.addEventListener('navirea:ready', hide, { once: true });
+})();

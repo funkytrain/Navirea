@@ -245,11 +245,14 @@ async function initializeApp() {
         window.NetworkAlerts?.start();
 
         // 8. Recorrido guiado: solo se ofrece a usuarios nuevos, tras el splash
-        setTimeout(() => window.NavireaTour?.maybeAutoStart(), 1800);
+        setTimeout(() => window.NavireaTour?.maybeAutoStart(), 600);
 
         console.log('✅ Aplicación inicializada correctamente');
     } catch (error) {
         console.error('❌ Error durante la inicialización:', error);
+    } finally {
+        // js/splash.js retira la pantalla de bienvenida
+        document.dispatchEvent(new Event('navirea:ready'));
     }
 }
 

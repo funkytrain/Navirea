@@ -204,6 +204,10 @@ function enableCoachLongPress() {
     const buttons = document.querySelectorAll(".coach-btn");
 
     buttons.forEach(btn => {
+        // Se llama con cada cambio del DOM: enganchar cada botón una sola vez
+        if (btn.dataset.longpressBound === '1') return;
+        btn.dataset.longpressBound = '1';
+
         const coachId = btn.dataset.coachId || btn.textContent.trim().replace(/[ABC]$/, ''); // Extraer ID sin variante
 
         // LONG PRESS (estadísticas) - funciona en todos los trenes

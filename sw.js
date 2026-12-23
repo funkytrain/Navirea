@@ -7,7 +7,7 @@
 // ============================================================================
 
 // <precache> Generado por scripts/update-precache.js: no editar a mano
-const VERSION = '595bc99791';
+const VERSION = '410a5eef08';
 const PRECACHE_URLS = [
     './',
     'config.js',
@@ -33,7 +33,6 @@ const PRECACHE_URLS = [
     'data/trains/train-464.json',
     'data/trains/train-465.json',
     'data/trains/train-470.json',
-    'icon-192.png',
     'icons/navirea-192.png',
     'icons/navirea-512.png',
     'icons/navirea-maskable.png',
