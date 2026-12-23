@@ -49,20 +49,8 @@ const ADIF_COMUNIDADES = [
     'Galicia', 'La Rioja', 'Madrid', 'Murcia', 'Navarra', 'País Vasco'
 ];
 
-/**
- * Construye las cabeceras CORS para un origen dado.
- * Si el origen no está autorizado no se emite la cabecera y el navegador
- * bloqueará la respuesta (comportamiento deseado).
- */
-function corsHeaders(origin) {
-    const headers = {
-        'Vary': 'Origin'
-    };
-    if (origin && ALLOWED_ORIGINS.includes(origin)) {
-        headers['Access-Control-Allow-Origin'] = origin;
-    }
-    return headers;
-}
+// Si el origen no contesta a tiempo se responde 502 en vez de dejar esperando
+const UPSTREAM_TIMEOUT_MS = 10000;
 
 // ============================================================================
 // PARSER DE "ESTADO DE LA RED"
@@ -239,6 +227,7 @@ async function handleIncidencias(cors) {
                 'Accept-Language': 'es-ES,es;q=0.9',
                 'User-Agent': 'Navirea/1.0 (+https://navirea.vercel.app)'
             },
+            signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
             // Solo se cachean las respuestas buenas: un bloqueo puntual no
             // debe quedarse pegado durante minutos.
             cf: {
@@ -263,7 +252,15 @@ async function handleIncidencias(cors) {
 export default {
     async fetch(request) {
         const origin = request.headers.get('Origin');
-        const cors = corsHeaders(origin);
+
+        // Solo atiende a Navirea. No es una barrera de seguridad (fuera de un
+        // navegador el Origin se puede falsear), pero evita que otra web gaste
+        // la cuota diaria del Worker o la use como proxy.
+        if (!ALLOWED_ORIGINS.includes(origin)) {
+            return new Response('Origen no autorizado', { status: 403, headers: { 'Vary': 'Origin' } });
+        }
+
+        const cors = { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' };
 
         // Preflight
         if (request.method === 'OPTIONS') {
@@ -294,6 +291,7 @@ export default {
 
         try {
             const upstream = await fetch(target, {
+                signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
                 cf: { cacheTtl: CACHE_SECONDS, cacheEverything: true }
             });
 

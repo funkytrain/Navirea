@@ -54,8 +54,11 @@ Navirea funciona igual que antes, sin errores.
 ## Comprobar que va
 
 ```bash
-curl "https://navirea-renfe.TU-CUENTA.workers.dev/?feed=flota" | head -c 300
+curl -H "Origin: https://navirea.vercel.app" "https://navirea-renfe.TU-CUENTA.workers.dev/?feed=flota" | head -c 300
 ```
+
+Sin la cabecera `Origin` de un dominio autorizado (por ejemplo, al abrir la URL
+en el navegador) responde `403`: es lo esperado.
 
 Debe devolver JSON con `fechaActualizacion` y un array `trenes`.
 
@@ -64,6 +67,10 @@ Debe devolver JSON con `fechaActualizacion` y un array `trenes`.
 Plan gratuito de Cloudflare: 100.000 peticiones al día. Con polling cada
 30 s solo mientras la app está en primer plano, una jornada de 8 horas
 consume menos de 1.000. Sobra de largo.
+
+La lista de dominios evita que otras webs gasten esa cuota, pero un programa
+puede falsear el `Origin`. Si alguien la agotara, solo dejaría de funcionar el
+tiempo real hasta el día siguiente: el resto de Navirea no depende del Worker.
 
 ## Aviso
 
@@ -85,5 +92,5 @@ y devuelve JSON (`{ok, actualizado, incidencias: [{id, rev, regiones, titulo, te
 - Tras actualizar el código, vuelve a pegarlo en el Worker y **Deploy**.
 
 ```bash
-curl "https://navirea-renfe.TU-CUENTA.workers.dev/?feed=incidencias"
+curl -H "Origin: https://navirea.vercel.app" "https://navirea-renfe.TU-CUENTA.workers.dev/?feed=incidencias"
 ```

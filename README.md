@@ -436,6 +436,12 @@ npm run precache:check   # comprueba que sw.js está al día (no modifica nada)
 
 La versión se calcula a partir del contenido: no hay que cambiarla a mano.
 
+`npm test` ejecuta las pruebas automáticas. GitHub las repite en cada subida,
+junto con `precache:check` (`.github/workflows/comprobaciones.yml`).
+
+Los archivos que no necesita la app (documentación, pruebas, `worker/`…) están
+en `.vercelignore` y no se publican. Las cabeceras de seguridad, en `vercel.json`.
+
 ### Testing
 
 El proyecto incluye archivos de testing en la raíz:

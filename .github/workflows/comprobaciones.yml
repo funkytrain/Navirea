@@ -1,0 +1,24 @@
+name: Comprobaciones
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  comprobar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          package-manager-cache: false
+      # No hace falta instalar nada: las pruebas solo usan Node
+      - name: Pruebas
+        run: npm test
+      - name: Lista de archivos sin conexión al día
+        run: npm run precache:check

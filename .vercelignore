@@ -1,0 +1,16 @@
+# Archivos que no necesita la app y no deben publicarse en la web
+/.claude
+/.github
+/.idea
+/scripts
+/tests
+/worker
+/screenshots
+/test-*.html
+/estaciones.csv
+/splash.png
+/config.local.example.js
+config.local.js
+*.md
+*.py
+*.backup

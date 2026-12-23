@@ -7,7 +7,7 @@
 // ============================================================================
 
 // <precache> Generado por scripts/update-precache.js: no editar a mano
-const VERSION = '461a59aa92';
+const VERSION = '61c67d74c1';
 const PRECACHE_URLS = [
     './',
     'config.js',
