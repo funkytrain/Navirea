@@ -327,7 +327,7 @@ class ConfigurationManagerUI {
                 <div class="config-item-info">
                     <div class="config-item-name">Tren ${window.escapeHtml(route.trainNumber)}</div>
                     <div class="config-item-meta">
-                        ${window.escapeHtml(route.stops[0])} → ${window.escapeHtml(route.destination)} (${route.stops.length} paradas) •
+                        ${window.escapeHtml(window.ConfigurationManager.resolveStopName(route.stops[0], route))} → ${window.escapeHtml(window.ConfigurationManager.resolveStopName(route.destination, route))} (${route.stops.length} paradas) •
                         Creado ${this.formatDate(route.createdAt)}
                     </div>
                 </div>
@@ -574,7 +574,7 @@ class ConfigurationManagerUI {
     /**
      * Abre el wizard de creación de modelo de tren
      */
-    openTrainWizard(modelData = null) {
+    openTrainWizard(modelData = null, isEdit = !!modelData) {
         // Ocultar temporalmente el manager
         this.container.style.display = 'none';
 
@@ -594,7 +594,7 @@ class ConfigurationManagerUI {
                 this.renderModelsView();
 
                 // Mostrar mensaje de éxito
-                this.showSuccessMessage(modelData ? 'Modelo actualizado correctamente' : 'Modelo creado correctamente');
+                this.showSuccessMessage(isEdit ? 'Modelo actualizado correctamente' : 'Modelo creado correctamente');
             },
             onCancel: () => {
                 // Mostrar manager de nuevo
@@ -606,7 +606,7 @@ class ConfigurationManagerUI {
     /**
      * Abre el wizard de creación de trayecto
      */
-    openRouteWizard(routeData = null) {
+    openRouteWizard(routeData = null, isEdit = !!routeData) {
         // Ocultar temporalmente el manager
         this.container.style.display = 'none';
 
@@ -615,7 +615,7 @@ class ConfigurationManagerUI {
 
         // Abrir wizard usando la API correcta
         RouteWizard.open({
-            mode: routeData ? 'edit' : 'create',
+            mode: isEdit ? 'edit' : 'create',
             route: routeData,
             availableStops: availableStops,
             onComplete: async (savedRoute) => {
@@ -631,7 +631,7 @@ class ConfigurationManagerUI {
                 this.renderRoutesView();
 
                 // Mostrar mensaje de éxito
-                this.showSuccessMessage(routeData ? 'Trayecto actualizado correctamente' : 'Trayecto creado correctamente');
+                this.showSuccessMessage(isEdit ? 'Trayecto actualizado correctamente' : 'Trayecto creado correctamente');
             },
             onCancel: () => {
                 // Mostrar manager de nuevo
@@ -664,7 +664,7 @@ class ConfigurationManagerUI {
                 createdAt: undefined // Se generará nueva fecha
             };
 
-            this.openTrainWizard(duplicate);
+            this.openTrainWizard(duplicate, false);
         }
     }
 
@@ -673,13 +673,12 @@ class ConfigurationManagerUI {
      */
     deleteModel(modelId) {
         const model = window.ConfigurationManager.getCustomTrainModelById(modelId);
-        if (!model) return;
+        if (!model || this.isModelInUse(modelId)) return;
 
         if (confirm(`¿Estás seguro de que quieres eliminar el modelo "${model.name}"?\n\nEsta acción no se puede deshacer.`)) {
             const result = window.ConfigurationManager.deleteCustomTrainModel(modelId);
             if (result.success) {
-                this.renderModelsView();
-                this.showSuccessMessage('Modelo eliminado correctamente');
+                this.refreshData('Modelo eliminado correctamente');
             } else {
                 alert('Error al eliminar el modelo: ' + result.error);
             }
@@ -709,7 +708,7 @@ class ConfigurationManagerUI {
                 createdAt: undefined
             };
 
-            this.openRouteWizard(duplicate);
+            this.openRouteWizard(duplicate, false);
         }
     }
 
@@ -718,13 +717,12 @@ class ConfigurationManagerUI {
      */
     deleteRoute(trainNumber) {
         const route = window.ConfigurationManager.getCustomRouteByNumber(trainNumber);
-        if (!route) return;
+        if (!route || this.isRouteInUse(trainNumber)) return;
 
         if (confirm(`¿Estás seguro de que quieres eliminar el trayecto del tren ${trainNumber}?\n\nEsta acción no se puede deshacer.`)) {
             const result = window.ConfigurationManager.deleteCustomRoute(trainNumber);
             if (result.success) {
-                this.renderRoutesView();
-                this.showSuccessMessage('Trayecto eliminado correctamente');
+                this.refreshData('Trayecto eliminado correctamente');
             } else {
                 alert('Error al eliminar el trayecto: ' + result.error);
             }
@@ -735,77 +733,48 @@ class ConfigurationManagerUI {
      * Elimina un elemento del sistema (modelo o ruta)
      */
     deleteSystemItem(type, id) {
-        if (type === 'model') {
-            const result = window.ConfigurationManager.hideSystemTrainModel(id);
-            if (result.success) {
-                // Recargar datos globales para que el modelo desaparezca del selector
-                if (window.loadJSONData) {
-                    window.loadJSONData().then(() => {
-                        // Verificar cuántos modelos quedan disponibles
-                        const availableModels = Object.keys(window.trainModels || {});
+        const isModel = type === 'model';
+        if (isModel ? this.isModelInUse(id) : this.isRouteInUse(id)) return;
 
-                        if (availableModels.length === 0) {
-                            // No hay modelos disponibles
-                            console.warn('⚠️ No hay modelos disponibles');
-                            this.renderModelsView();
-                            this.renderRestoreView();
-                            alert('⚠️ Has ocultado todos los modelos de tren.\n\nNo podrás usar la aplicación hasta que restaures al menos un modelo desde la pestaña de Restauración.');
-                            return;
-                        }
+        const result = isModel
+            ? window.ConfigurationManager.hideSystemTrainModel(id)
+            : window.ConfigurationManager.hideSystemRoute(id);
 
-                        // Verificar si el modelo oculto era el que estaba en uso
-                        if (window.state && window.state.selectedTrain === id) {
-                            // Cambiar al primer modelo disponible
-                            window.state.selectedTrain = availableModels[0];
-                            console.log(`⚠️ Modelo en uso ocultado, cambiando a: ${availableModels[0]}`);
-                            window.AppState.notify();
-                        }
-
-                        this.renderModelsView();
-                        this.renderRestoreView();
-                        this.showSuccessMessage('Modelo ocultado correctamente');
-                    });
-                } else {
-                    this.renderModelsView();
-                    this.renderRestoreView();
-                    this.showSuccessMessage('Modelo ocultado correctamente');
-                }
-            } else {
-                alert('Error al ocultar el modelo: ' + result.error);
-            }
-        } else if (type === 'route') {
-            const result = window.ConfigurationManager.hideSystemRoute(id);
-            if (result.success) {
-                // Recargar datos globales para que la ruta desaparezca del selector
-                if (window.loadJSONData) {
-                    window.loadJSONData().then(() => {
-                        // Verificar si la ruta oculta era la que estaba en uso
-                        if (window.state && window.state.trainNumber === id) {
-                            // Buscar otra ruta disponible
-                            const availableRoutes = Object.keys(window.trainRoutes || {});
-                            if (availableRoutes.length > 0) {
-                                window.state.trainNumber = availableRoutes[0];
-                                console.log(`⚠️ Ruta en uso ocultada, cambiando a: ${availableRoutes[0]}`);
-                                window.AppState.notify();
-                            } else {
-                                // Si no hay rutas, poner valor por defecto
-                                window.state.trainNumber = '0000';
-                                console.warn('⚠️ No hay rutas disponibles, usando valor por defecto');
-                            }
-                        }
-                        this.renderRoutesView();
-                        this.renderRestoreView();
-                        this.showSuccessMessage('Trayecto ocultado correctamente');
-                    });
-                } else {
-                    this.renderRoutesView();
-                    this.renderRestoreView();
-                    this.showSuccessMessage('Trayecto ocultado correctamente');
-                }
-            } else {
-                alert('Error al ocultar el trayecto: ' + result.error);
-            }
+        if (result.success) {
+            this.refreshData(isModel ? 'Modelo ocultado correctamente' : 'Trayecto ocultado correctamente');
+        } else {
+            alert(`Error al ocultar el ${isModel ? 'modelo' : 'trayecto'}: ${result.error}`);
         }
+    }
+
+    /**
+     * Avisa si el modelo es el que se está usando: quitarlo dejaría la plantilla
+     * sin tren y los asientos registrados sin sitio
+     */
+    isModelInUse(modelId) {
+        if (window.state?.selectedTrain !== modelId) return false;
+        alert('Este modelo es el que estás usando. Cambia antes a otro tren y vuelve a intentarlo.');
+        return true;
+    }
+
+    /**
+     * Avisa si el trayecto es el del tren que se está usando
+     */
+    isRouteInUse(trainNumber) {
+        if (window.state?.trainNumber !== trainNumber) return false;
+        alert(`El tren ${trainNumber} es el que estás usando. Cambia antes de número de tren y vuelve a intentarlo.`);
+        return true;
+    }
+
+    /**
+     * Recarga modelos, rutas y paradas tras un cambio y repinta las listas
+     */
+    async refreshData(message = null) {
+        await window.loadJSONData();
+        this.renderModelsView();
+        this.renderRoutesView();
+        this.renderRestoreView();
+        if (message) this.showSuccessMessage(message);
     }
 
     /**
@@ -928,8 +897,7 @@ class ConfigurationManagerUI {
                     const result = window.ConfigurationManager.importConfiguration(data);
 
                     if (result.success) {
-                        this.renderModelsView();
-                        this.renderRoutesView();
+                        this.refreshData();
 
                         const summary = result.imported;
                         const message = `Importación completada:\n\n` +
@@ -1025,6 +993,8 @@ class ConfigurationManagerUI {
         }
 
         const managerUI = new ConfigurationManagerUI();
+        // Al cerrar, la plantilla y el selector de trenes recogen los cambios
+        managerUI.onClose = () => window.render();
         managerUI.render(document.body);
         window.currentConfigManagerUI = managerUI;
     }

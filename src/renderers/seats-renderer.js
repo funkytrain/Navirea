@@ -100,7 +100,7 @@ function renderWC(seatNum, coachId, wcCounter) {
     // Verificar si este WC pertenece a alguna incidencia de grupo
     let wcActive = '';
 
-    if (window.Incidents.hasIncident(coachId, wcId) || window.Incidents.isWCInIncidentBlock(wcId)) {
+    if (window.Incidents.isWCInIncident(coachId, wcId)) {
         wcActive = 'incident-active';
     }
 
@@ -228,6 +228,7 @@ function renderSeat(seatNum, coachId) {
     <button
         class="seat ${seatClass} ${pmrClass} ${finalStopClass} ${filterClass}"
         style="${seatStyle}"
+        data-seat-key="${window.escapeHtml(key)}"
         onmousedown="handleSeatPress(${seatArgs}, event)"
         onmousemove="handleSeatMove(${seatArgs}, event)"
         onmouseup="handleSeatRelease(${seatArgs}, event)"
@@ -316,11 +317,12 @@ function renderSection(section, coachId, doorCounter, wcCounter) {
         return { html: renderPMRBathroom(section, coachId), doorCounter, wcCounter };
     }
 
-    if (section.type === "space") {
-        // Determinar si es puerta
-        const isDoor = section.isDoor !== undefined
+    // Los trenes de serie marcan las puertas como espacios altos; el asistente
+    // crea secciones "door"
+    if (section.type === "space" || section.type === "door") {
+        const isDoor = section.type === "door" || (section.isDoor !== undefined
             ? section.isDoor
-            : (section.height >= window.DOOR_HEIGHT_THRESHOLD);
+            : (section.height >= window.DOOR_HEIGHT_THRESHOLD));
 
         // Verificar si el coche tiene puertas deshabilitadas
         const currentTrain = window.trainModels[window.state.selectedTrain];

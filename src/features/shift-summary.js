@@ -65,14 +65,22 @@ function calcTopStops() {
 
 function calcIncidentStrings() {
     const incidents = window.state.incidents || {};
-    return Object.keys(incidents).map(key => {
-        const parts = key.split('-');
-        if (parts.length === 3) {
-            // Formato: coachId-variant-elementId (series con variantes)
-            return `${parts[2]} · ${parts[0]}`;
-        }
-        // Formato: coachId-elementId
-        return `${parts[1]} · ${parts[0]}`;
+    return Object.keys(incidents).map(window.Incidents.describe);
+}
+
+/**
+ * Historial con el tren en curso al día. No se guarda: el tren sigue abierto.
+ */
+function getHistoryForDisplay() {
+    const history = loadShiftHistory();
+    const last = history[history.length - 1];
+    if (!last || last.endTime !== null) return history;
+    return history.slice(0, -1).concat({
+        ...last,
+        endTime: new Date().toISOString(),
+        incidents: calcIncidentStrings(),
+        serviceNotes: window.state.serviceNotes || '',
+        coachNotes: { ...window.state.coachNotes }
     });
 }
 
@@ -332,22 +340,7 @@ function generateShiftSummaryModal(history) {
 // ---- Abrir / cerrar modal ----
 
 function openShiftSummary() {
-    // Registrar snapshot del tren activo sin cerrarlo (para mostrarlo en el resumen)
-    const history = loadShiftHistory();
-    const last = history[history.length - 1];
-    if (last && last.endTime === null) {
-        // Snapshot temporal para el modal — no se persiste endTime
-        const snapshot = Object.assign({}, last, {
-            endTime: new Date().toISOString(),
-            incidents: calcIncidentStrings(),
-            serviceNotes: window.state.serviceNotes || '',
-            coachNotes: Object.assign({}, window.state.coachNotes || {})
-        });
-        const displayHistory = history.slice(0, -1).concat(snapshot);
-        document.body.insertAdjacentHTML('beforeend', generateShiftSummaryModal(displayHistory));
-    } else {
-        document.body.insertAdjacentHTML('beforeend', generateShiftSummaryModal(history));
-    }
+    document.body.insertAdjacentHTML('beforeend', generateShiftSummaryModal(getHistoryForDisplay()));
     if (typeof window.lockBodyScroll === 'function') window.lockBodyScroll();
 }
 
@@ -359,8 +352,7 @@ function closeShiftSummary(event) {
 }
 
 async function shareShiftSummary() {
-    const history = loadShiftHistory();
-    const text = generateSummaryText(history);
+    const text = generateSummaryText(getHistoryForDisplay());
     if (navigator.share) {
         try {
             await navigator.share({ title: 'Resumen de jornada', text });
@@ -378,17 +370,7 @@ async function shareShiftSummary() {
 // ---- Exportar como PDF (ventana de impresión) ----
 
 function printShiftSummary() {
-    const raw = loadShiftHistory();
-    // Construir snapshot temporal del tren activo (igual que openShiftSummary)
-    const last = raw[raw.length - 1];
-    const history = (last && last.endTime === null)
-        ? raw.slice(0, -1).concat(Object.assign({}, last, {
-            endTime: new Date().toISOString(),
-            incidents: calcIncidentStrings(),
-            serviceNotes: window.state.serviceNotes || '',
-            coachNotes: Object.assign({}, window.state.coachNotes || {})
-          }))
-        : raw;
+    const history = getHistoryForDisplay();
 
     const sectionsHtml = history.map((entry, i) => {
         const passengersChecked = entry.passengersChecked || 0;

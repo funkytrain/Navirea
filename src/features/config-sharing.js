@@ -203,9 +203,11 @@ function showImportConfirmation(config) {
                     : '')
             );
 
+            // Recargar datos para que lo importado se pueda usar ya
             if (window.currentConfigManagerUI) {
-                window.currentConfigManagerUI.renderModelsView();
-                window.currentConfigManagerUI.renderRoutesView();
+                window.currentConfigManagerUI.refreshData();
+            } else {
+                window.loadJSONData().then(() => window.render());
             }
         } else {
             alert('❌ Error al importar: ' + result.error);

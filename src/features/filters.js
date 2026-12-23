@@ -17,6 +17,25 @@
 // ============================================
 
 /**
+ * Asientos registrados que se ven en la plantilla. En las series con variantes
+ * seatData conserva también los de variantes no montadas: no se filtran.
+ */
+function getVisibleSeatData() {
+    return Object.fromEntries(Object.entries(window.state.seatData).filter(([key]) => {
+        const { coach, seat } = window.SeatQuery.parseKey(key);
+        return window.getSeatKey(coach, seat) === key;
+    }));
+}
+
+/**
+ * Botón de un asiento en la plantilla del coche que se está viendo
+ */
+function findSeatElement(seatKey) {
+    return [...document.querySelectorAll('[data-seat-key]')]
+        .find(el => el.dataset.seatKey === seatKey) || null;
+}
+
+/**
  * Obtiene las paradas disponibles para filtrar según la parada actual.
  * Delega la query pura a SeatQuery.
  */
@@ -32,7 +51,7 @@ function getAvailableStopsForFilter() {
  * Obtiene los asientos que se bajan en una parada específica.
  */
 function getSeatsForStop(stopName) {
-    return window.SeatQuery.seatsForStop(window.state.seatData, stopName);
+    return window.SeatQuery.seatsForStop(getVisibleSeatData(), stopName);
 }
 
 /**
@@ -41,7 +60,7 @@ function getSeatsForStop(stopName) {
 function getSeatsInRoute(fromStop, toStop) {
     if (!window.state.trainNumber || !window.trainRoutes[window.state.trainNumber]) return [];
     return window.SeatQuery.seatsInRoute(
-        window.state.seatData,
+        getVisibleSeatData(),
         window.trainRoutes[window.state.trainNumber],
         fromStop,
         toStop
@@ -52,7 +71,7 @@ function getSeatsInRoute(fromStop, toStop) {
  * Obtiene información de un asiento por su número.
  */
 function getSeatInfo(seatNumber) {
-    const result = window.SeatQuery.seatByNumber(window.state.seatData, seatNumber);
+    const result = window.SeatQuery.seatByNumber(getVisibleSeatData(), seatNumber);
     if (!result) return null;
     return { coach: result.coach, seat: result.seat, data: result.data };
 }
@@ -145,7 +164,7 @@ function selectStopForFilter(stopName) {
         `¿Deseas resaltarlos visualmente en la plantilla?`,
         () => {
             // Si acepta
-            const seatKeys = seats.map(s => window.getSeatKey(s.coach, s.seat));
+            const seatKeys = seats.map(s => s.key);
             window.filterState.type = 'stop';
             applyFilterHighlight(seatKeys);
             showStopFilterResults(stopName, seats);
@@ -289,7 +308,7 @@ function selectRouteToStop(fromStop, toStop) {
         `¿Deseas resaltarlos visualmente en la plantilla?`,
         () => {
             // Si acepta
-            const seatKeys = seats.map(s => window.getSeatKey(s.coach, s.seat));
+            const seatKeys = seats.map(s => s.key);
             window.filterState.type = 'route';
             applyFilterHighlight(seatKeys);
             showRouteFilterResults(fromStop, toStop, seats);
@@ -444,56 +463,20 @@ let _currentFilterList = [];      // array de seatKeys: ['C1-12', 'C2-3', ...]
 let _currentFilterIndex = -1;     // índice del asiento actualmente enfocado en la lista
 
 /**
- * Helper para convertir seatKey a partes (coach, seat)
- */
-function seatKeyToParts(key) {
-    const [coach, seat] = key.split('-');
-    return { coach, seat };
-}
-
-/**
- * Centra y marca visualmente un asiento (no cierra overlays)
+ * Muestra el coche de un asiento y lo resalta un momento (no cierra overlays
+ * ni hace scroll: la lista sigue delante)
  */
 function scrollSeatIntoViewAndFlash(seatKey) {
-    const { coach, seat } = seatKeyToParts(seatKey);
-
-    // Cambiar al coche (si procede) y renderizar
-    window.state.selectedCoach = coach;
+    window.state.selectedCoach = window.SeatQuery.parseKey(seatKey).coach;
     window.AppState.notify();
 
-    // Esperar a que el DOM se actualice y buscar el asiento
+    // Esperar a que el DOM se actualice
     setTimeout(() => {
-        // Buscar entre .seat del coche actual (igual lógica que navigateToSeat)
-        const seats = document.querySelectorAll('.seat');
-        let target = null;
-
-        seats.forEach(s => {
-            const txt = s.textContent.trim();
-            const cleanTxt = txt.replace(/[^\d]/g, '');
-            const cleanSeat = String(seat).replace(/[^\d]/g, '');
-            if (cleanTxt === cleanSeat || txt.includes(String(seat))) {
-                target = s;
-            }
-        });
-
+        const target = findSeatElement(seatKey);
         if (!target) return;
 
-        // ❌ Desactivamos scroll automático
-        // target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-        // Añadir clase temporal para destacar
         target.classList.add('focus-seat');
-        // Quitar la clase después de 1400ms
-        setTimeout(() => {
-            target.classList.remove('focus-seat');
-        }, 1400);
-
-        // además aseguramos que el asiento también queda marcado por el filtro
-        if (window.filterState) {
-            window.filterState.active = true;
-            window.filterState.data = _currentFilterList.slice();
-            window.filterState.type = window.filterState.type || 'custom';
-        }
+        setTimeout(() => target.classList.remove('focus-seat'), 1400);
     }, 120);
 }
 
@@ -565,17 +548,16 @@ function showFilterListModal(type, items) {
 function openLinksFilter() {
     window.toggleFiltersMenu();
 
-    const raw = window.SeatQuery.seatsWithLink(window.state.seatData);
+    const raw = window.SeatQuery.seatsWithLink(getVisibleSeatData());
     if (raw.length === 0) {
         alert('No hay asientos marcados como enlace');
         return;
     }
 
-    const items = raw.map(({ coach, seat, info }) => {
+    const items = raw.map(({ key, coach, seat, info }) => {
         const parts = [info.enlaceData?.tren && `Tren ${info.enlaceData.tren}`,
                        info.enlaceData?.destino, info.enlaceData?.hora].filter(Boolean);
         const extra = parts.length ? parts.join(' · ') : (info.stop ? `Destino: ${info.stop.full}` : '');
-        const key = coach + '-' + seat;
         return { key, coach, seat, extra };
     });
 
@@ -588,14 +570,14 @@ function openLinksFilter() {
 function openCommentsFilter() {
     window.toggleFiltersMenu();
 
-    const raw = window.SeatQuery.seatsWithComment(window.state.seatData);
+    const raw = window.SeatQuery.seatsWithComment(getVisibleSeatData());
     if (raw.length === 0) {
         alert('No hay asientos con comentario');
         return;
     }
 
-    const items = raw.map(({ coach, seat, info }) => ({
-        key: coach + '-' + seat,
+    const items = raw.map(({ key, coach, seat, info }) => ({
+        key,
         coach,
         seat,
         extra: info.comentario || ''
@@ -623,20 +605,7 @@ function navigateToSeat(coachId, seatNum) {
 
     // Esperar a que se renderice el DOM
     setTimeout(() => {
-        // Buscar el asiento en el DOM
-        const seats = document.querySelectorAll('.seat');
-        let targetSeat = null;
-
-        seats.forEach(seat => {
-            const seatText = seat.textContent.trim();
-            // Comparar solo números (eliminar PMR-, abreviaturas, etc.)
-            const cleanSeatText = seatText.replace(/[^\d]/g, '');
-            const cleanSeatNum = String(seatNum).replace(/[^\d]/g, '');
-
-            if (cleanSeatText === cleanSeatNum || seatText.includes(String(seatNum))) {
-                targetSeat = seat;
-            }
-        });
+        const targetSeat = findSeatElement(window.getSeatKey(coachId, seatNum));
 
         if (targetSeat) {
             // Hacer scroll hasta el asiento

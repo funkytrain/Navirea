@@ -54,6 +54,7 @@ async function loadAllData() {
             : trainRoutes;
 
         // Normalizar rutas: convertir objetos { stops: [...] } a arrays directos
+        // y pasar los códigos ADIF a nombres: el resto de la app compara nombres
         const normalizedRoutes = {};
         for (const [trainNumber, route] of Object.entries(allTrainRoutes)) {
             if (Array.isArray(route)) {
@@ -61,10 +62,12 @@ async function loadAllData() {
                 normalizedRoutes[trainNumber] = route;
             } else if (route && route.stops && Array.isArray(route.stops)) {
                 // Es un objeto de ruta personalizada con propiedad stops
-                normalizedRoutes[trainNumber] = route.stops;
+                const stopName = id =>
+                    window.ConfigurationManager.resolveStopName(id, route, adifStations);
+                normalizedRoutes[trainNumber] = route.stops.map(stopName);
                 // Guardar metadata en un objeto separado si es necesario
                 normalizedRoutes[trainNumber].custom = route.custom;
-                normalizedRoutes[trainNumber].destination = route.destination;
+                normalizedRoutes[trainNumber].destination = stopName(route.destination);
             } else {
                 // Formato desconocido, mantener como está
                 normalizedRoutes[trainNumber] = route;

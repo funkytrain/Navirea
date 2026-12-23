@@ -43,8 +43,8 @@ function validateTrainModel(trainModel, existingIds = []) {
         errors.push('El modelo debe tener un array de coches');
     } else if (trainModel.coaches.length === 0) {
         errors.push('El modelo debe tener al menos un coche');
-    } else if (trainModel.coaches.length > 10) {
-        errors.push('El modelo no puede tener más de 10 coches');
+    } else if (trainModel.coaches.length > 20) {
+        errors.push('El modelo no puede tener más de 20 coches');
     } else {
         // Validar cada coche
         trainModel.coaches.forEach((coach, index) => {

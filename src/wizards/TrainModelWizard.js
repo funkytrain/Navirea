@@ -21,8 +21,9 @@ const TrainModelWizard = {
             title: options.editModel ? 'Editar Modelo de Tren' : 'Crear Nuevo Modelo de Tren',
             steps: this.createSteps(options.editModel),
             onComplete: (data) => {
+                // Si no se puede guardar, el asistente sigue abierto con los datos
+                if (!this.handleComplete(data, options)) return;
                 this.clearDraft();
-                this.handleComplete(data, options);
                 overlay.remove();
             },
             onCancel: () => {
@@ -1020,6 +1021,7 @@ const TrainModelWizard = {
 
     /**
      * Maneja la finalización del wizard
+     * @returns {boolean} true si el modelo se ha guardado
      */
     handleComplete(data, options) {
         try {
@@ -1043,6 +1045,7 @@ const TrainModelWizard = {
                 if (options.onComplete) {
                     options.onComplete(trainModel);
                 }
+                return true;
             } else {
                 alert(`❌ Error al guardar: ${result.error}`);
             }
@@ -1050,6 +1053,7 @@ const TrainModelWizard = {
             console.error('Error al completar wizard:', error);
             alert(`❌ Error: ${error.message}`);
         }
+        return false;
     }
 };
 

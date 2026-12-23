@@ -208,7 +208,7 @@ export function openStationScreen(name) {
     // Si aún no existe código, buscar por nombre en ADIF
     if (!code) {
         const adifStation = Object.values(adifStations).find(
-            station => station.name === name
+            station => station.name === name && station.screenCode
         );
         if (adifStation) {
             code = adifStation.screenCode;

@@ -33,13 +33,56 @@ function getIncidentKey(coachId, elementId) {
 }
 
 /**
+ * Busca la incidencia de WC de este coche que incluye alguno de los WC dados.
+ * Los WC se numeran desde 1 en cada coche: hay que mirar siempre el coche.
+ * @returns {string|null} Clave de la incidencia
+ */
+function findWCIncidentKey(coachId, wcIds) {
+    const prefix = getIncidentKey(coachId, '');
+    return Object.keys(window.state.incidents).find(key => {
+        const incident = window.state.incidents[key];
+        if (!key.startsWith(prefix) || !incident || incident.type !== 'wc') return false;
+        const ids = incident.wcIds || [key.slice(prefix.length)];
+        return ids.some(id => wcIds.includes(id));
+    }) || null;
+}
+
+/**
+ * Clave que corresponde a un elemento, exista ya la incidencia o no.
+ * Un WC comparte incidencia con todo su bloque contiguo.
+ * @returns {{key: string, wcIds?: string[]}}
+ */
+function resolveIncident(coachId, elementId, elementType) {
+    if (elementType !== 'wc') return { key: getIncidentKey(coachId, elementId) };
+
+    const wcIds = getContiguousWCBlock(coachId, elementId);
+    const groupId = wcIds.length > 1 ? `WC-BLOCK-${wcIds[0]}` : wcIds[0];
+    return {
+        key: findWCIncidentKey(coachId, wcIds) || getIncidentKey(coachId, groupId),
+        wcIds
+    };
+}
+
+/**
+ * Guarda la nota de un elemento, creando la incidencia si no existía
+ */
+function writeIncidentNote(coachId, elementId, elementType, note) {
+    const { key, wcIds } = resolveIncident(coachId, elementId, elementType);
+    if (window.state.incidents[key]) {
+        window.state.incidents[key].note = note;
+    } else {
+        window.state.incidents[key] = { type: elementType, broken: true, note, ...(wcIds && { wcIds }) };
+    }
+}
+
+/**
  * Activa/desactiva una incidencia
  * @param {string} coachId - ID del coche
  * @param {string} elementId - ID del elemento
  * @param {string} elementType - Tipo de elemento ('door' o 'wc')
  */
 function toggleIncident(coachId, elementId, elementType) {
-    const key = getIncidentKey(coachId, elementId);
+    const { key, wcIds } = resolveIncident(coachId, elementId, elementType);
     const typeLabel = elementType === 'door' ? 'Puerta' : 'WC';
     if (window.pushUndo) window.pushUndo(`Toggle incidencia ${typeLabel} ${elementId}`);
 
@@ -51,7 +94,8 @@ function toggleIncident(coachId, elementId, elementType) {
         window.state.incidents[key] = {
             type: elementType,
             broken: true,
-            note: ""
+            note: "",
+            ...(wcIds && { wcIds })
         };
     }
 
@@ -65,10 +109,11 @@ function toggleIncident(coachId, elementId, elementType) {
  * @param {string} elementId - ID del elemento
  * @param {string} elementType - Tipo de elemento
  * @param {string} elementLabel - Etiqueta del elemento para mostrar
- * @param {boolean} fromPanel - Si se abre desde el panel de incidencias
+ * @param {string} [panelKey] - Clave de la incidencia si se abre desde el panel
  */
-function openIncidentNote(coachId, elementId, elementType, elementLabel, fromPanel) {
-    const key = getIncidentKey(coachId, elementId);
+function openIncidentNote(coachId, elementId, elementType, elementLabel, panelKey) {
+    const fromPanel = !!panelKey;
+    const key = panelKey || resolveIncident(coachId, elementId, elementType).key;
     const incident = window.state.incidents[key] || { type: elementType, broken: true, note: "" };
 
     const onSave = fromPanel
@@ -136,14 +181,8 @@ function saveIncidentNote(coachId, elementId, elementType) {
     const textarea = document.getElementById('incident-note-textarea');
     const note = textarea ? textarea.value.trim() : "";
 
-    const key = getIncidentKey(coachId, elementId);
     if (window.pushUndo) window.pushUndo(`Nota incidencia ${elementId}`);
-
-    if (!window.state.incidents[key]) {
-        window.state.incidents[key] = { type: elementType, broken: true, note: note };
-    } else {
-        window.state.incidents[key].note = note;
-    }
+    writeIncidentNote(coachId, elementId, elementType, note);
 
     window.saveData();
     closeIncidentNote();
@@ -207,19 +246,13 @@ function closeIncidentNote(event) {
  * Genera el HTML de un item de incidencia para el panel
  */
 function renderIncidentItemHTML(key, data) {
-    const parts = key.split('-');
-    const skipVariant = window.trainHasVariants() && parts.length > 2;
-    let label = skipVariant ? parts.slice(2).join('-') : parts.slice(1).join('-');
-    label = formatIncidentLabel(label, key, data);
+    const { coach: coachId, seat: elementId } = window.SeatQuery.parseKey(key);
+    const label = formatIncidentLabel(elementId, key, data);
 
     const typeLabel = data.type === 'door' ? '🚪' : '🚽';
 
-    // Reconstruir coachId y elementId para la nota
-    const coachId = parts[0];
-    const elementId = skipVariant ? parts.slice(2).join('-') : parts.slice(1).join('-');
-
     const noteBtn = `<button class="incident-note-btn" title="${data.note ? 'Editar nota' : 'Añadir nota'}"
-        onclick="window.Incidents.openIncidentNoteFromPanel(${window.jsArg(coachId)}, ${window.jsArg(elementId)}, ${window.jsArg(data.type)}, ${window.jsArg(label)})"
+        onclick="window.Incidents.openIncidentNoteFromPanel(${window.jsArg(coachId)}, ${window.jsArg(elementId)}, ${window.jsArg(data.type)}, ${window.jsArg(label)}, ${window.jsArg(key)})"
         >${data.note ? '📝' : '✏️'}</button>`;
 
     return `
@@ -242,11 +275,8 @@ function renderIncidentItemHTML(key, data) {
 function buildIncidentsPanelHTML() {
     const byCoach = {};
     Object.keys(window.state.incidents).forEach(key => {
-        const parts = key.split('-');
-        let groupKey = parts[0];
-        if (window.trainHasVariants() && parts.length > 2) {
-            groupKey = `${parts[0]} (Variante ${parts[1]})`;
-        }
+        const { coach, variant } = window.SeatQuery.parseKey(key);
+        const groupKey = variant ? `${coach} (Variante ${variant})` : coach;
         if (!byCoach[groupKey]) byCoach[groupKey] = [];
         byCoach[groupKey].push({ key, data: window.state.incidents[key] });
     });
@@ -419,8 +449,12 @@ function clearAllIncidents() {
 function handleDoorPress(coachId, elementId, elementType, elementLabel, event) {
     event.stopPropagation();
 
+    // currentTarget solo existe mientras se despacha el evento: el temporizador
+    // de la pulsación larga necesita su propia referencia
+    const button = event.currentTarget;
+
     // Registrar inicio del tap y posición inicial
-    event.currentTarget._tapStart = Date.now();
+    button._tapStart = Date.now();
 
     // Guardar posición inicial del touch/mouse
     const touch = event.touches ? event.touches[0] : event;
@@ -430,14 +464,14 @@ function handleDoorPress(coachId, elementId, elementType, elementLabel, event) {
     };
 
     // Marcar que no ha habido movimiento significativo aún
-    event.currentTarget._hasMoved = false;
+    button._hasMoved = false;
 
     doorHoldTriggered = false;
     clearTimeout(doorHoldTimer);
 
     doorHoldTimer = setTimeout(() => {
         // Solo activar long press si no hubo movimiento significativo
-        if (!event.currentTarget._hasMoved) {
+        if (!button._hasMoved) {
             doorHoldTriggered = true;
             if (navigator.vibrate) navigator.vibrate(40);
 
@@ -605,51 +639,8 @@ function handleDoorRelease(event) {
         if (elementId && tapDuration < DOOR_TAP_THRESHOLD && !hasMoved) {
             event.preventDefault();
 
-            // Si es un WC, marcar todo el bloque contiguo
-            if (elementType === 'wc') {
-                const wcBlock = getContiguousWCBlock(window.state.selectedCoach, elementId);
-
-                console.log('[handleDoorRelease] Bloque WC detectado:', wcBlock);
-
-                // Buscar si existe una incidencia de grupo que incluya alguno de estos WCs
-                let existingGroupKey = null;
-                Object.keys(window.state.incidents).forEach(key => {
-                    const incident = window.state.incidents[key];
-                    if (incident.type === 'wc' && incident.wcIds) {
-                        // Es una incidencia de grupo, verificar si contiene algún WC de nuestro bloque
-                        if (incident.wcIds.some(id => wcBlock.includes(id))) {
-                            existingGroupKey = key;
-                        }
-                    }
-                });
-
-                console.log('[handleDoorRelease] Incidencia de grupo existente?', existingGroupKey);
-
-                if (existingGroupKey) {
-                    // Ya existe una incidencia para este bloque, eliminarla
-                    if (window.pushUndo) window.pushUndo(`Toggle incidencia WC bloque`);
-                    delete window.state.incidents[existingGroupKey];
-                } else {
-                    // No existe, crear una nueva incidencia de grupo
-                    if (window.pushUndo) window.pushUndo(`Toggle incidencia WC bloque`);
-                    // Usar el primer WC del bloque como ID representativo
-                    const groupId = wcBlock.length > 1 ? `WC-BLOCK-${wcBlock[0]}` : wcBlock[0];
-
-                    console.log('[handleDoorRelease] Creando incidencia de grupo:', groupId);
-
-                    // Crear UNA SOLA incidencia para todo el bloque
-                    const groupKey = getIncidentKey(window.state.selectedCoach, groupId);
-                    window.state.incidents[groupKey] = {
-                        type: 'wc',
-                        broken: true,
-                        note: "",
-                        wcIds: wcBlock // Guardar todos los IDs del bloque
-                    };
-                }
-            } else {
-                // Para puertas, comportamiento normal
-                toggleIncident(window.state.selectedCoach, elementId, elementType);
-            }
+            // En un WC se marca todo el bloque contiguo como una sola incidencia
+            toggleIncident(window.state.selectedCoach, elementId, elementType);
 
             // Mantener scroll
             const scrollPosition = window.scrollY || document.documentElement.scrollTop;
@@ -661,6 +652,10 @@ function handleDoorRelease(event) {
             });
         }
     }
+
+    // Tras una pulsación larga ya está abierta la nota: sin esto, el clic que
+    // emula el móvil al levantar el dedo caería sobre el fondo y la cerraría
+    if (doorHoldTriggered && event.cancelable) event.preventDefault();
 
     doorHoldTriggered = false;
     doorTapStartPosition = null;
@@ -695,31 +690,36 @@ function hasIncident(coachId, elementId) {
 }
 
 /**
- * Devuelve true si el wcId dado pertenece a algún bloque de incidencia de WC.
+ * Devuelve true si el WC tiene una incidencia, propia o de su bloque.
  * Evita que el renderer lea window.state.incidents directamente.
+ * @param {string} coachId
  * @param {string} wcId
  * @returns {boolean}
  */
-function isWCInIncidentBlock(wcId) {
-    return Object.values(window.state.incidents).some(
-        inc => inc.type === 'wc' && inc.wcIds && inc.wcIds.includes(wcId)
-    );
+function isWCInIncident(coachId, wcId) {
+    return findWCIncidentKey(coachId, [wcId]) !== null;
+}
+
+/**
+ * Descripción corta de una incidencia para resúmenes ("Puerta 1 - Izquierda · C2")
+ * @param {string} key
+ * @returns {string}
+ */
+function describeIncident(key) {
+    const { coach, seat } = window.SeatQuery.parseKey(key);
+    return `${formatIncidentLabel(seat, key, window.state.incidents[key])} · ${coach}`;
 }
 
 // Exportar funciones al scope global
 window.Incidents = {
     // Interfaz de dominio (profunda — key format oculta)
     hasIncident,
-    isWCInIncidentBlock,
+    isWCInIncident,
+    describe: describeIncident,
     toggle: toggleIncident,
     setNote: (coachId, elementId, elementType, note) => {
-        const key = getIncidentKey(coachId, elementId);
         if (window.pushUndo) window.pushUndo(`Nota incidencia ${elementId}`);
-        if (!window.state.incidents[key]) {
-            window.state.incidents[key] = { type: elementType, broken: true, note };
-        } else {
-            window.state.incidents[key].note = note;
-        }
+        writeIncidentNote(coachId, elementId, elementType, note);
         window.saveData();
         window.AppState.notify();
     },
@@ -729,8 +729,7 @@ window.Incidents = {
     // Interfaz UI (necesaria para handlers inline en el DOM generado)
     toggleIncident,
     openIncidentNote,
-    openIncidentNoteFromPanel: (coachId, elementId, elementType, elementLabel) =>
-        openIncidentNote(coachId, elementId, elementType, elementLabel, true),
+    openIncidentNoteFromPanel: openIncidentNote,
     saveIncidentNote,
     saveIncidentNoteFromPanel,
     closeIncidentNote,

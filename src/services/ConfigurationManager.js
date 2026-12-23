@@ -403,6 +403,18 @@ const ConfigurationManager = {
     },
 
     /**
+     * Nombre visible de una parada. Las estaciones añadidas desde el catálogo
+     * de ADIF se guardan en la ruta con su código.
+     * @param {string} stopId - Nombre o código ADIF
+     * @param {Object} [route] - Ruta que la contiene
+     * @param {Object} [stations] - Catálogo de estaciones ADIF
+     * @returns {string}
+     */
+    resolveStopName(stopId, route = null, stations = window.adifStations) {
+        return route?.adifStopsMetadata?.[stopId]?.name || stations?.[stopId]?.name || stopId;
+    },
+
+    /**
      * Guarda una ruta personalizada
      * @param {Object} route - Ruta a guardar { trainNumber, stops, destination }
      * @returns {Object} { success: boolean, error?: string }
@@ -471,13 +483,7 @@ const ConfigurationManager = {
      */
     deleteCustomRoute(trainNumber) {
         try {
-            if (!window.IdGenerator.isCustomRoute(trainNumber)) {
-                return {
-                    success: false,
-                    error: 'Solo se pueden eliminar rutas personalizadas'
-                };
-            }
-
+            // Solo se busca entre las personalizadas: las del sistema no se tocan
             const routes = this.getUserRoutes();
 
             if (!routes[trainNumber]) {
@@ -721,7 +727,7 @@ const ConfigurationManager = {
      */
     hideSystemRoute(trainNumber) {
         try {
-            if (window.IdGenerator.isCustomRoute(trainNumber)) {
+            if (this.getUserRoutes()[trainNumber]) {
                 return {
                     success: false,
                     error: 'Solo se pueden ocultar rutas del sistema'

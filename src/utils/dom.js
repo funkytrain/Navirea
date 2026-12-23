@@ -4,6 +4,8 @@
 
 // Variable global para guardar la posición del scroll
 let savedScrollPosition = 0;
+// Con `let` no aparece en window, y varios modales la leen desde ahí
+Object.defineProperty(window, 'savedScrollPosition', { get: () => savedScrollPosition });
 
 /**
  * Bloquea el scroll del body (usado cuando se abre un modal)

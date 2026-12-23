@@ -40,6 +40,13 @@ async function loadJSONData() {
         // que con `let` no queda definido automáticamente.
         window.adifStations = adifStations;
 
+        // Si se ha editado el modelo en uso, el coche abierto puede ya no existir
+        const coaches = trainModels[state.selectedTrain]?.coaches;
+        if (coaches && !coaches.some(c => c.id === state.selectedCoach)) {
+            state.selectedCoach = coaches[0].id;
+        }
+        state.coachPositions = {};
+
         console.log('✅ Datos cargados correctamente desde JSON');
         console.log('📊 Trenes disponibles:', Object.keys(trainModels));
         console.log('📍 Paradas cargadas:', stops.length);
@@ -252,12 +259,17 @@ function setCoachVariants(trainId, variants) {
 function migrateSeatKeysToVariants(trainId = state.selectedTrain) {
     if (!trainHasVariants(trainId)) return false;
     const defaults = getDefaultCoachVariants(trainId);
+    const coaches = getAllTrains()[trainId].coaches;
     let changed = false;
     const newSeatData = {};
     Object.keys(state.seatData || {}).forEach(key => {
-        const parts = key.split('-');
-        if (parts.length === 2 && defaults[parts[0]]) {
-            newSeatData[`${parts[0]}-${defaults[parts[0]]}-${parts[1]}`] = state.seatData[key];
+        const [coachId, second, ...rest] = key.split('-');
+        // El asiento puede llevar guion (C1-PMR-126): se mira si lo que sigue
+        // al coche es de verdad una de sus variantes
+        const variants = coaches.find(c => c.id === coachId)?.variants;
+        const hasVariant = rest.length > 0 && variants && second in variants;
+        if (defaults[coachId] && !hasVariant) {
+            newSeatData[`${coachId}-${defaults[coachId]}-${[second, ...rest].join('-')}`] = state.seatData[key];
             changed = true;
         } else {
             newSeatData[key] = state.seatData[key];
@@ -385,6 +397,12 @@ function updateSeatFromList(abbr) {
     }
 }
 
+// Borra lo registrado en un asiento, salvo el historial de paradas
+function clearSeatFields(seatInfo) {
+    ['stop', 'enlace', 'enlaceData', 'seguir', 'comentarioFlag', 'comentario', 'pmrFlag', 'pmrTipo']
+        .forEach(field => delete seatInfo[field]);
+}
+
 // Borrar asiento
 function clearSeat(coachId, seatNum) {
     const key = getSeatKey(coachId, String(seatNum));
@@ -404,13 +422,7 @@ function clearSeat(coachId, seatNum) {
         }
 
         // Borrar parada, flags y comentarios
-        delete seatInfo.stop;
-        delete seatInfo.enlace;
-        delete seatInfo.seguir;
-        delete seatInfo.comentarioFlag;
-        delete seatInfo.comentario;
-        delete seatInfo.pmrFlag;
-        delete seatInfo.pmrTipo;
+        clearSeatFields(seatInfo);
 
         // Si no queda historial, eliminar la key completamente
         if (!seatInfo.historial || seatInfo.historial.length === 0) {
@@ -429,11 +441,6 @@ function clearSeat(coachId, seatNum) {
 // Restaurar scroll después
     requestAnimationFrame(() => {
         window.scrollTo(0, scrollBeforeClear);
-    });
-
-// Restaurar scroll DESPUÉS de render
-    requestAnimationFrame(() => {
-        window.scrollTo(0, currentScroll);
     });
 }
 
@@ -941,11 +948,9 @@ function showTrainNumberPrompt() {
                 // Abrir el wizard de creación de rutas con el número prellenado
                 if (window.RouteWizard) {
                     window.RouteWizard.open({
-                        routeData: {
-                            trainNumber: trimmed,
-                            stops: [],
-                            destination: ''
-                        },
+                        mode: 'create',
+                        route: { trainNumber: trimmed },
+                        availableStops: stops,
                         onComplete: (savedRoute) => {
                             console.log('Ruta creada:', savedRoute);
 
@@ -953,10 +958,10 @@ function showTrainNumberPrompt() {
                             if (window.loadJSONData) {
                                 window.loadJSONData().then(() => {
                                     // Ahora sí cambiar al tren con la ruta creada
-                                    changeTrainNumber(trimmed);
+                                    changeTrainNumber(savedRoute.trainNumber);
                                 });
                             } else {
-                                changeTrainNumber(trimmed);
+                                changeTrainNumber(savedRoute.trainNumber);
                             }
                         },
                         onCancel: () => {
@@ -1142,13 +1147,7 @@ function applyCurrentStopChange(stopName, route, stopIndex, scrollPosition) {
                     releasedByStop[seatStopName] = (releasedByStop[seatStopName] || 0) + 1;
 
                     // Borrar parada, flags y comentario
-                    delete seatInfo.stop;
-                    delete seatInfo.enlace;
-                    delete seatInfo.seguir;
-                    delete seatInfo.comentario;
-                    delete seatInfo.comentarioFlag;
-                    delete seatInfo.pmrFlag;
-                    delete seatInfo.pmrTipo;
+                    clearSeatFields(seatInfo);
                     // Mantener: historial
 
                     deletedCount++;
@@ -1598,16 +1597,6 @@ function openManualTecnico() {
     lockBodyScroll();
 }
 
-// Abrir Configuration Manager
-function openConfigurationManager() {
-    const managerUI = new ConfigurationManagerUI();
-    managerUI.onClose = () => {
-        // Refrescar la interfaz para mostrar nuevas configuraciones
-        render();
-    };
-    managerUI.render(document.body);
-}
-
 // Cerrar Manual Técnico
 function closeManualTecnico(event) {
     if (!event || event.target === event.currentTarget) {
@@ -1980,6 +1969,16 @@ function generateUniqueAbbr(name, usedAbbrs) {
     return cleanName.substring(0, 3);
 }
 
+// Paradas de una ruta personalizada con su abreviatura, única dentro de la ruta
+function getCustomRouteStops(routeStops) {
+    const usedAbbrs = new Set();
+    return routeStops.map(full => {
+        const abbr = generateUniqueAbbr(full, usedAbbrs);
+        usedAbbrs.add(abbr);
+        return { full, abbr };
+    });
+}
+
 // Filtrar paradas
 function getFilteredStops() {
     const query = normalizeText(state.searchQuery);
@@ -2000,31 +1999,7 @@ function getFilteredStops() {
             // desde los nombres/códigos de las paradas en la ruta custom
             console.log('[getFilteredStops] 🟢 Ruta CUSTOM detectada - creando paradas dinámicamente');
 
-            const routeData = trainRoutes[state.trainNumber];
-            const adifMetadata = routeData.adifStopsMetadata || {};
-
-            // Generar abreviaturas únicas para todas las paradas de la ruta
-            const usedAbbrs = new Set();
-
-            availableStops = routeStops.map(stopIdentifier => {
-                let displayName = stopIdentifier;
-
-                // Si es código ADIF, resolver al nombre real
-                if (adifMetadata[stopIdentifier]) {
-                    displayName = adifMetadata[stopIdentifier].name;
-                } else if (window.adifStations && window.adifStations[stopIdentifier]) {
-                    displayName = window.adifStations[stopIdentifier].name;
-                }
-
-                // Generar abreviatura única de 3 letras
-                const abbr = generateUniqueAbbr(displayName, usedAbbrs);
-                usedAbbrs.add(abbr);
-
-                return {
-                    full: displayName,
-                    abbr: abbr
-                };
-            });
+            availableStops = getCustomRouteStops(routeStops);
 
             console.log('[getFilteredStops] availableStops creadas:', availableStops);
         } else {
@@ -2805,13 +2780,7 @@ function handleSeatPress(coach, num, event) {
                 }
 
                 // 🔴 NUEVO: Borrar parada, flags Y comentarios (mantener solo historial)
-                delete seatInfo.stop;
-                delete seatInfo.enlace;
-                delete seatInfo.seguir;
-                delete seatInfo.comentarioFlag;
-                delete seatInfo.comentario;
-                delete seatInfo.pmrFlag;
-                delete seatInfo.pmrTipo;
+                clearSeatFields(seatInfo);
                 // Mantener SOLO: historial
 
                 // 🔴 NUEVO: Si después de borrar no queda nada útil, eliminar la key
@@ -2853,12 +2822,7 @@ function handleSeatPress(coach, num, event) {
                     const previousSeat = JSON.parse(JSON.stringify(seatInfo));
                     const undoStep = pushUndo(`Borrar información de ${key}`);
 
-                    delete seatInfo.enlace;
-                    delete seatInfo.seguir;
-                    delete seatInfo.comentarioFlag;
-                    delete seatInfo.comentario;
-                    delete seatInfo.pmrFlag;
-                    delete seatInfo.pmrTipo;
+                    clearSeatFields(seatInfo);
 
                     // Si no queda historial, eliminar key completa
                     if (!seatInfo.historial || seatInfo.historial.length === 0) {
@@ -3025,9 +2989,8 @@ function assignQuickStop(coach, num, stopName, isCustomRoute) {
     // Obtener objeto de parada
     let stopObj;
     if (isCustomRoute) {
-        // Para rutas custom: crear objeto dinámicamente
-        const abbr = stopName.substring(0, 3).toUpperCase();
-        stopObj = { full: stopName, abbr: abbr };
+        // Para rutas custom: la misma abreviatura que ofrece la lista de paradas
+        stopObj = getCustomRouteStops(getCurrentRoute()).find(s => s.full === stopName);
     } else {
         // Para rutas del sistema: buscar en stops.json
         stopObj = stops.find(s => s.full === stopName);
@@ -3760,7 +3723,7 @@ function delete470Unit(unitName) {
 function countSeatsForVariants(variants) {
     return Object.keys(state.seatData || {}).filter(key => {
         const parts = key.split('-');
-        if (parts.length !== 3) return false;
+        if (parts.length < 3) return false;
         return variants[parts[0]] === parts[1];
     }).length;
 }
@@ -3774,7 +3737,7 @@ function countSeatsForVariants(variants) {
 function clearSeatsForVariants(variants) {
     Object.keys(state.seatData || {}).forEach(key => {
         const parts = key.split('-');
-        if (parts.length === 3 && variants[parts[0]] === parts[1]) {
+        if (parts.length >= 3 && variants[parts[0]] === parts[1]) {
             delete state.seatData[key];
         }
     });

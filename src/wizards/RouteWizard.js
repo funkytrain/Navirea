@@ -11,7 +11,7 @@ const RouteWizard = {
      * Abre el wizard de ruta
      * @param {Object} options - Opciones del wizard
      * @param {string} options.mode - 'create' o 'edit'
-     * @param {Object} options.route - Ruta existente (solo en modo edición)
+     * @param {Object} options.route - Ruta a editar o, al crear, datos de partida
      * @param {Array} options.availableStops - Paradas disponibles del sistema
      * @param {Function} options.onComplete - Callback al completar
      * @param {Function} options.onCancel - Callback al cancelar
@@ -66,7 +66,8 @@ const RouteWizard = {
             steps: steps,
             onComplete: (data) => {
                 console.log('[RouteWizard] Wizard completado con datos:', data);
-                this.saveRoute(data, mode, existingRoute);
+                // Si no se puede guardar, el asistente sigue abierto con los datos
+                if (!this.saveRoute(data, mode, existingRoute)) return;
                 document.body.removeChild(overlay);
                 if (options.onComplete) {
                     options.onComplete(data);
@@ -97,9 +98,11 @@ const RouteWizard = {
         const container = document.createElement('div');
         container.className = 'wizard-form';
 
-        // Inicializar datos si es edición
-        if (mode === 'edit' && existingRoute && !data.trainNumber) {
-            data.trainNumber = existingRoute.trainNumber;
+        // Partir de los datos de la ruta recibida (editar, duplicar o número ya elegido)
+        if (existingRoute && data.trainNumber === undefined) {
+            data.trainNumber = existingRoute.trainNumber || '';
+            data.destination = existingRoute.destination || '';
+            data.adifStopsMetadata = { ...existingRoute.adifStopsMetadata };
         }
 
         // Campo: Número de Tren
@@ -130,7 +133,7 @@ const RouteWizard = {
         helpText.className = 'form-help';
         helpText.textContent = mode === 'edit'
             ? 'El número de tren no se puede modificar en modo edición'
-            : 'Usa números entre 90000-99999 para rutas personalizadas';
+            : 'Usa un número que no tenga ya un trayecto';
         trainNumberGroup.appendChild(helpText);
 
         container.appendChild(trainNumberGroup);
@@ -151,9 +154,11 @@ const RouteWizard = {
             }
 
             // Validar contra rutas del sistema
-            const systemRoutes = window.appData?.trainRoutes || {};
-            if (systemRoutes[data.trainNumber]) {
-                return `Ya existe una ruta del sistema con el número ${data.trainNumber}`;
+            const systemRoutes = window._originalTrainRoutes || {};
+            const hidden = window.ConfigurationManager.getHiddenSystemRoutes();
+            if (systemRoutes[data.trainNumber] && !hidden.includes(data.trainNumber)) {
+                return `Ya existe una ruta del sistema con el número ${data.trainNumber}. ` +
+                    'Para usar la tuya, elimina antes la del sistema en Gestionar Configuraciones.';
             }
         }
 
@@ -174,8 +179,8 @@ const RouteWizard = {
 
         // Inicializar paradas si no existen
         if (!data.stops || !Array.isArray(data.stops)) {
-            // Si es modo edición y existe la ruta, cargar sus paradas
-            if (mode === 'edit' && existingRoute && existingRoute.stops) {
+            // Si se parte de una ruta existente, cargar sus paradas
+            if (existingRoute && existingRoute.stops) {
                 data.stops = [...existingRoute.stops]; // Clonar el array
             } else {
                 data.stops = [];
@@ -527,8 +532,8 @@ const RouteWizard = {
         const container = document.createElement('div');
         container.className = 'wizard-form';
 
-        // Inicializar destino si no existe
-        if (!data.destination && data.stops && data.stops.length > 0) {
+        // Inicializar destino si no existe o si se ha quitado su parada
+        if (data.stops && data.stops.length > 0 && !data.stops.includes(data.destination)) {
             data.destination = data.stops[data.stops.length - 1];
         }
 
@@ -548,7 +553,7 @@ const RouteWizard = {
             data.stops.forEach(stop => {
                 const option = document.createElement('option');
                 option.value = stop;
-                option.textContent = stop;
+                option.textContent = window.ConfigurationManager.resolveStopName(stop, data);
                 option.selected = stop === data.destination;
                 select.appendChild(option);
             });
@@ -611,7 +616,7 @@ const RouteWizard = {
             </div>
             <div class="preview-field">
                 <span class="preview-label">Destino Final:</span>
-                <span class="preview-value">${window.escapeHtml(data.destination)}</span>
+                <span class="preview-value">${window.escapeHtml(window.ConfigurationManager.resolveStopName(data.destination, data))}</span>
             </div>
             <div class="preview-field">
                 <span class="preview-label">Total de Paradas:</span>
@@ -696,12 +701,14 @@ const RouteWizard = {
 
     /**
      * Guarda la ruta en ConfigurationManager
+     * @returns {boolean} true si se ha guardado
      */
     saveRoute(data, mode, existingRoute) {
         const route = {
             trainNumber: data.trainNumber,
             stops: data.stops,
             destination: data.destination,
+            adifStopsMetadata: data.adifStopsMetadata,
             _isEdit: mode === 'edit'
         };
 
@@ -716,6 +723,7 @@ const RouteWizard = {
         } else {
             alert(`Error al guardar la ruta: ${result.error}`);
         }
+        return result.success;
     }
 };
 
