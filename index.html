@@ -10,7 +10,7 @@
             document.addEventListener(ev, function (e) { e.preventDefault(); });
         });
     </script>
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.jsonbin.io https://*.workers.dev; worker-src 'self'; manifest-src 'self'; frame-src https://manualtreneszgz.netlify.app https://pantallas-estaciones.vercel.app;">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' https://api.jsonbin.io https://*.workers.dev; worker-src 'self'; manifest-src 'self'; frame-src https://manualtreneszgz.netlify.app https://pantallas-estaciones.vercel.app;">
     <title>Control de Billetes</title>
     <!-- CSS Variables (debe cargarse primero) -->
     <link rel="stylesheet" href="css/variables.css">
@@ -71,15 +71,11 @@
     </button>
 
     <script src="js/splash.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"
-            integrity="sha384-3zSEDfvllQohrq0PHL1fOXJuC/jSOO34H46t6UQfobFOmxE5BpjjaIJY5F2/bMnU"
-            crossorigin="anonymous"></script>
-    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"
-            integrity="sha384-c9d8RFSL+u3exBOJ4Yp3HUJXS4znl9f+z66d1y54ig+ea249SpqR+w1wyvXz/lk+"
-            crossorigin="anonymous"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/lz-string/1.5.0/lz-string.min.js"
-            integrity="sha384-0d+Gr7vM4Drod8E3hXKgciWJSWbjD/opKLLygI9ktiWbuvlDwQLzU46wJ9s5gsp7"
-            crossorigin="anonymous"></script>
+    <!-- Librerías del QR, alojadas aquí para que funcionen sin conexión.
+         defer: solo se usan al abrir el QR, no deben frenar el arranque -->
+    <script defer src="vendor/qrcode.min.js"></script>
+    <script defer src="vendor/html5-qrcode.min.js"></script>
+    <script defer src="vendor/lz-string.min.js"></script>
 
     <!-- Configuración local con credenciales (no incluida en el repo) -->
     <!-- Si el archivo no existe, la app funciona en modo sin servidor -->

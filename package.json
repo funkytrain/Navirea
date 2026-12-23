@@ -4,7 +4,9 @@
   "description": "PWA para interventores de Cercanías y Media Distancia: gestión de ocupación, seguimiento del recorrido e incidencias del servicio.",
   "private": true,
   "scripts": {
-    "start": "python -m http.server 8000"
+    "start": "python -m http.server 8000",
+    "precache": "node scripts/update-precache.js",
+    "precache:check": "node scripts/update-precache.js --check"
   },
   "keywords": [
     "pwa",

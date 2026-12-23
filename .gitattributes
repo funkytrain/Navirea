@@ -1,0 +1,2 @@
+# Sin conversión de saltos de línea: son copias exactas de terceros
+vendor/*.js -text

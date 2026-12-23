@@ -377,7 +377,7 @@ El botón **⋮** de la barra superior despliega todas las acciones avanzadas de
 Navirea/
 ├── index.html                  # Archivo principal
 ├── manifest.json               # Configuración PWA
-├── sw.js                       # Service Worker
+├── sw.js                       # Service Worker (lista de archivos generada)
 ├── css/                        # Estilos
 │   ├── base.css
 │   ├── variables.css
@@ -393,6 +393,8 @@ Navirea/
 │   └── renderers/              # Renderizadores de asientos
 ├── data/                       # Datos JSON de modelos de trenes y estaciones
 ├── templates/                  # Templates HTML y contenido
+├── vendor/                     # Librerías de terceros (QR y compresión)
+├── scripts/                    # Herramientas de desarrollo
 ├── worker/                     # Proxy para los datos de circulación (opcional)
 └── icons/                      # Iconos de la aplicación
 ```
@@ -421,6 +423,18 @@ npx http-server -p 8000
 ```
 
 Luego abre `http://localhost:8000` en tu navegador.
+
+### Antes de publicar cambios
+
+La app se sirve desde la caché del navegador, así que los usuarios solo reciben
+una versión nueva si cambia `sw.js`. Tras modificar cualquier archivo de la app:
+
+```bash
+npm run precache         # actualiza la lista de archivos y la versión en sw.js
+npm run precache:check   # comprueba que sw.js está al día (no modifica nada)
+```
+
+La versión se calcula a partir del contenido: no hay que cambiarla a mano.
 
 ### Testing
 
